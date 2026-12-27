@@ -1,0 +1,28 @@
+name: Unzip file in repo
+
+on:
+  workflow_dispatch: # Позволяет запускать скрипт вручную кнопкой
+
+permissions:
+  contents: write # Дает скрипту право сохранять распакованные файлы обратно в репозиторий
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Скачивание репозитория
+        uses: actions/checkout@v4
+
+      - name: Распаковка архива
+        run: |
+          unzip -o archive.zip -d extracted_files
+          # Если исходный архив нужно сразу удалить, раскомментируйте строку ниже:
+          # rm archive.zip
+
+      - name: Сохранение файлов в репозиторий
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add .
+          git commit -m "Unzipped archive" || exit 0
+          git push
