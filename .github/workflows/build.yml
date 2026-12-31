@@ -1,0 +1,47 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack
+        run: |
+          if [ -f TimeFlow.zip ]; then
+            unzip -oq TimeFlow.zip -d /tmp/u
+            cp -a /tmp/u/TimeFlow/. .
+            rm -f TimeFlow.zip PUSH_TEST.md
+            git config user.name bot
+            git config user.email bot@users.noreply.github.com
+            git add -A
+            git commit -m "Unpack TimeFlow"
+            git push
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build
+        if: hashFiles('settings.gradle.kts') != ''
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug 2>&1 | tee /tmp/build.log
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('settings.gradle.kts') != ''
+        with:
+          name: TimeFlow-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Save errors
+        if: failure()
+        run: |
+          { grep -E "^e:|error:" /tmp/build.log | head -100; tail -60 /tmp/build.log; } > build-errors.txt
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add build-errors.txt
+          git commit -m "Build errors"
+          git push
