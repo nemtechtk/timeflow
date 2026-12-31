@@ -1,0 +1,123 @@
+package com.timeflow.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class ThemeMode(val title: String) { SYSTEM("Системная"), LIGHT("Светлая"), DARK("Тёмная") }
+
+enum class BgEffect(val title: String) {
+    NONE("Без эффекта"), GRADIENT("Градиент"), WAVES("Волны"), STARS("Звёзды"),
+    DOTS("Точки"), SHAPES("Фигуры"), BUBBLES("Пузыри")
+}
+
+enum class CardShapeStyle(val title: String) {
+    ROUNDED("Скруглённая"), SQUIRCLE("Squircle"), ASYMMETRIC("Асимметричная"), LEAF("Листик"), CUT("Срезанная")
+}
+
+enum class IconShapeStyle(val title: String) {
+    CIRCLE("Круг"), COOKIE("Печенька"), FLOWER("Цветок"), CLOVER("Клевер"), SUNNY("Солнце"), SQUIRCLE("Squircle")
+}
+
+enum class ButtonShapeStyle(val title: String) {
+    PILL("Таблетка"), ROUNDED("Скруглённая"), CUT("Срезанная"), SQUARE("Квадратная")
+}
+
+enum class PaletteKind(val title: String) {
+    TONAL_SPOT("Tonal Spot"), VIBRANT("Vibrant"), EXPRESSIVE("Expressive"), RAINBOW("Rainbow"),
+    FRUIT_SALAD("Fruit Salad"), NEUTRAL("Neutral"), MONOCHROME("Mono")
+}
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = Build.VERSION.SDK_INT >= 31,
+    val seedColor: Int = 0xFF6750A4.toInt(),
+    val palette: PaletteKind = PaletteKind.TONAL_SPOT,
+    val amoled: Boolean = false,
+    /** 0 = автоматически из палитры */
+    val backgroundColor: Int = 0,
+    /** 0 = автоматически из палитры */
+    val cardColor: Int = 0,
+    val effect: BgEffect = BgEffect.WAVES,
+    val cardShape: CardShapeStyle = CardShapeStyle.ROUNDED,
+    val iconShape: IconShapeStyle = IconShapeStyle.COOKIE,
+    val buttonShape: ButtonShapeStyle = ButtonShapeStyle.PILL,
+    val cardAlpha: Float = 1f,
+    val cornerRadius: Float = 28f,
+    val animations: Boolean = true,
+    val animSpeed: Float = 1f,
+    val dailyGoalMin: Int = 240,
+)
+
+private inline fun <reified T : Enum<T>> SharedPreferences.enumOf(key: String, def: T): T =
+    getString(key, null)?.let { s -> runCatching { enumValueOf<T>(s) }.getOrNull() } ?: def
+
+private fun readSettings(sp: SharedPreferences): AppSettings {
+    val d = AppSettings()
+    return AppSettings(
+        themeMode = sp.enumOf("themeMode", d.themeMode),
+        dynamicColor = sp.getBoolean("dynamicColor", d.dynamicColor),
+        seedColor = sp.getInt("seedColor", d.seedColor),
+        palette = sp.enumOf("palette", d.palette),
+        amoled = sp.getBoolean("amoled", d.amoled),
+        backgroundColor = sp.getInt("backgroundColor", d.backgroundColor),
+        cardColor = sp.getInt("cardColor", d.cardColor),
+        effect = sp.enumOf("effect", d.effect),
+        cardShape = sp.enumOf("cardShape", d.cardShape),
+        iconShape = sp.enumOf("iconShape", d.iconShape),
+        buttonShape = sp.enumOf("buttonShape", d.buttonShape),
+        cardAlpha = sp.getFloat("cardAlpha", d.cardAlpha),
+        cornerRadius = sp.getFloat("cornerRadius", d.cornerRadius),
+        animations = sp.getBoolean("animations", d.animations),
+        animSpeed = sp.getFloat("animSpeed", d.animSpeed),
+        dailyGoalMin = sp.getInt("dailyGoalMin", d.dailyGoalMin),
+    )
+}
+
+private fun writeSettings(sp: SharedPreferences, s: AppSettings) {
+    sp.edit()
+        .putString("themeMode", s.themeMode.name)
+        .putBoolean("dynamicColor", s.dynamicColor)
+        .putInt("seedColor", s.seedColor)
+        .putString("palette", s.palette.name)
+        .putBoolean("amoled", s.amoled)
+        .putInt("backgroundColor", s.backgroundColor)
+        .putInt("cardColor", s.cardColor)
+        .putString("effect", s.effect.name)
+        .putString("cardShape", s.cardShape.name)
+        .putString("iconShape", s.iconShape.name)
+        .putString("buttonShape", s.buttonShape.name)
+        .putFloat("cardAlpha", s.cardAlpha)
+        .putFloat("cornerRadius", s.cornerRadius)
+        .putBoolean("animations", s.animations)
+        .putFloat("animSpeed", s.animSpeed)
+        .putInt("dailyGoalMin", s.dailyGoalMin)
+        .apply()
+}
+
+/** Хранилище настроек: SharedPreferences + StateFlow (читается и приложением, и виджетами). */
+class SettingsStore private constructor(private val sp: SharedPreferences) {
+    private val _state = MutableStateFlow(readSettings(sp))
+    val state: StateFlow<AppSettings> = _state.asStateFlow()
+
+    fun update(f: (AppSettings) -> AppSettings) {
+        val n = f(_state.value)
+        _state.value = n
+        writeSettings(sp, n)
+    }
+
+    fun resetAppearance() = update { AppSettings(dailyGoalMin = it.dailyGoalMin) }
+
+    companion object {
+        @Volatile private var inst: SettingsStore? = null
+        fun get(ctx: Context): SettingsStore = inst ?: synchronized(this) {
+            inst ?: SettingsStore(
+                ctx.applicationContext.getSharedPreferences("timeflow_settings", Context.MODE_PRIVATE)
+            ).also { inst = it }
+        }
+        fun read(ctx: Context): AppSettings = get(ctx).state.value
+    }
+}

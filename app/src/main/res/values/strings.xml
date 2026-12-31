@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">TimeFlow</string>
+    <string name="widget_time_label">TimeFlow · Экранное время</string>
+    <string name="widget_day_label">TimeFlow · Статистика дня</string>
+    <string name="widget_top_label">TimeFlow · Топ приложений</string>
+    <string name="widget_chart_label">TimeFlow · График</string>
+    <string name="widget_time_desc">Экранное время за сегодня и прогресс к цели</string>
+    <string name="widget_day_desc">Время, запуски и разблокировки за день</string>
+    <string name="widget_top_desc">Самые используемые приложения сегодня</string>
+    <string name="widget_chart_desc">График по часам или за неделю</string>
+</resources>
