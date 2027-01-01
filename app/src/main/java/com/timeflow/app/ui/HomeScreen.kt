@@ -19,7 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,9 +60,14 @@ fun HomeScreen(access: Boolean, tick: Int, pad: PaddingValues, openApps: () -> U
                 Text("TimeFlow", style = MaterialTheme.typography.headlineLarge)
             }
             val spin = rememberInfiniteTransition(label = "spin")
-            val deg by spin.animateFloat(0f, 360f, infiniteRepeatable(tween((24000 / st.speed).toInt(), easing = LinearEasing), RepeatMode.Restart), label = "d")
-            Box(Modifier.rotate(if (st.animations) deg else 0f)) {
-                IconBadge(Icons.Rounded.Timer, size = 54.dp, container = cs.primaryContainer, tint = cs.onPrimaryContainer)
+            val deg = spin.animateFloat(0f, 360f, infiniteRepeatable(tween((24000 / st.speed).toInt(), easing = LinearEasing), RepeatMode.Restart), label = "d")
+            Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .graphicsLayer { rotationZ = if (st.animations) deg.value else 0f }
+                        .clip(st.iconShape).background(cs.primaryContainer)
+                )
+                Icon(Icons.Rounded.Timer, null, Modifier.size(24.dp), tint = cs.onPrimaryContainer)
             }
         }
 

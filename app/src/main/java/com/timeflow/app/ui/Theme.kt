@@ -114,7 +114,8 @@ fun TimeFlowTheme(content: @Composable () -> Unit) {
 fun TimeFlowTheme(s: AppSettings, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val sysDark = isSystemInDarkTheme()
-    val dark = when (s.themeMode) { ThemeMode.SYSTEM -> sysDark; ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+    val dark = if (s.backgroundColor != 0) Color(s.backgroundColor).luminance() < 0.4f
+    else when (s.themeMode) { ThemeMode.SYSTEM -> sysDark; ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
     val target = remember(s.dynamicColor, s.seedColor, s.palette, s.amoled, s.backgroundColor, dark) {
         buildScheme(ctx, s, dark)
     }

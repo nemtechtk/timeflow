@@ -89,12 +89,10 @@ private fun PreviewCard() {
             DeltaPill(80, 100)
         }
         Spacer(Modifier.height(10.dp))
-        WavyProgress(0.7f, Modifier.fillMaxWidth().height(14.dp))
+        WavyProgress(0.7f, Modifier.fillMaxWidth().height(14.dp), animated = true)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TfButton("Кнопка", {})
-            TfButton("Тональная", {}, tonal = true)
-            AppIcon("com.timeflow.app", 40.dp)
         }
     }
 }
@@ -119,6 +117,8 @@ private fun ColumnScope.Controls(store: SettingsStore) {
     fun upd(f: (AppSettings) -> AppSettings) = store.update(f)
 
     Section("Тема") {
+        if (s.backgroundColor != 0) Text("Выбран свой цвет фона: светлая или тёмная тема подбирается по нему.",
+            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         SegmentedPills(ThemeMode.entries.map { it.title }, s.themeMode.ordinal) { i -> upd { it.copy(themeMode = ThemeMode.entries[i]) } }
         Spacer(Modifier.height(8.dp))
         SwitchRow("Динамические цвета", if (api31) "Палитра из обоев (Material You)" else "Доступно на Android 12 и новее",

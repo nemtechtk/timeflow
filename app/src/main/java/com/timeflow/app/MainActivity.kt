@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,13 +88,15 @@ fun TimeFlowApp(access: Boolean, tick: Int) {
         )
     }
 
+    val holder = rememberSaveableStateHolder()
+    CompositionLocalProvider(LocalContentColor provides cs.onBackground) {
     Box(Modifier.fillMaxSize().background(cs.background)) {
         BackgroundEffect(st.settings.effect, Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 720.dp
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
-                    NavigationRail(containerColor = Color.Transparent) {
+                    NavigationRail(containerColor = Color.Transparent, contentColor = cs.onBackground) {
                         Spacer(Modifier.weight(1f))
                         tabs.forEachIndexed { i, t ->
                             NavigationRailItem(
@@ -107,18 +110,10 @@ fun TimeFlowApp(access: Boolean, tick: Int) {
                 Scaffold(
                     modifier = Modifier.weight(1f),
                     containerColor = Color.Transparent,
+                    contentColor = cs.onBackground,
                     bottomBar = {
                         if (!wide) {
-                            NavigationBar(containerColor = cs.surfaceContainer.copy(alpha = 0.94f)) {
-                                tabs.forEachIndexed { i, t ->
-                                    NavigationBarItem(
-                                        selected = tab == i, onClick = { tab = i },
-                                        icon = { Icon(t.icon, t.title) },
-                                        label = { Text(t.title, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                                        alwaysShowLabel = true,
-                                    )
-                                }
-                            }
+                            TfNavBar(tabs.map { it.title to it.icon }, tab) { tab = it }
                         }
                     },
                 ) { pad ->
@@ -134,6 +129,7 @@ fun TimeFlowApp(access: Boolean, tick: Int) {
                         },
                         label = "tabs",
                     ) { t ->
+                        holder.SaveableStateProvider(t) {
                         when (t) {
                             0 -> HomeScreen(access, tick, pad, openApps = { tab = 2 }, openStats = { tab = 1 })
                             1 -> StatsScreen(access, tick, pad)
@@ -141,9 +137,11 @@ fun TimeFlowApp(access: Boolean, tick: Int) {
                             3 -> AppearanceScreen(pad)
                             else -> SettingsScreen(access, pad)
                         }
+                        }
                     }
                 }
             }
         }
+    }
     }
 }

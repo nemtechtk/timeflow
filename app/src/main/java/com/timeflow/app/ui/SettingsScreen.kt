@@ -96,7 +96,7 @@ fun SettingsScreen(access: Boolean, pad: PaddingValues) {
         TfCard(Modifier.fillMaxWidth().appear(3)) {
             Text("О приложении", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Text("TimeFlow 1.0", style = MaterialTheme.typography.bodyMedium)
+            Text("TimeFlow 1.1", style = MaterialTheme.typography.bodyMedium)
             Text(
                 "Статистика берётся из системного UsageStats API и обрабатывается только на устройстве. " +
                     "Приложение не требует интернета и ничего не отправляет.",

@@ -53,6 +53,8 @@ object UsageRepo {
     private val labels = ConcurrentHashMap<String, String>()
     private val visible = ConcurrentHashMap<String, Boolean>()
     @Volatile private var homes: Set<String>? = null
+    private var todayCache: DayAgg? = null
+    private var todayAt = 0L
 
     fun dayStart(ms: Long): Long =
         Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
@@ -95,17 +97,24 @@ object UsageRepo {
 
     // ---------- Расчёт по дням ----------
     /** Дни [first, first + count) — завершённые дни кэшируются, сегодняшний считается заново. */
+    @Synchronized
     fun days(ctx: Context, first: Long, count: Int): List<DayAgg> {
         val now = System.currentTimeMillis()
         val today = dayStart(now)
         val starts = (0 until count).map { addDays(first, it) }
         val fresh = HashMap<Long, DayAgg>()
         if (hasAccess(ctx)) {
-            val need = starts.filter { it <= today && (it == today || !cache.containsKey(it)) }
+            val recent = todayCache?.takeIf { it.start == today && now - todayAt < 15_000L }
+            if (recent != null) fresh[today] = recent
+            val need = starts.filter { it <= today && (if (it == today) recent == null else !cache.containsKey(it)) }
             if (need.isNotEmpty()) {
                 val begin = need.first()
                 val end = min(now, addDays(need.last(), 1))
-                if (end > begin) fresh.putAll(compute(ctx, begin, end))
+                if (end > begin) {
+                    val result = compute(ctx, begin, end)
+                    fresh.putAll(result)
+                    result[today]?.let { todayCache = it; todayAt = now }
+                }
             }
         }
         return starts.map { s -> fresh[s] ?: cache[s] ?: DayAgg(s) }

@@ -30,10 +30,10 @@ object Polys {
         RoundedPolygon.star(9, radius = 0.5f, innerRadius = 0.42f, rounding = CornerRounding(0.15f), centerX = 0.5f, centerY = 0.5f)
     }
     val flower: RoundedPolygon by lazy {
-        RoundedPolygon.star(8, radius = 0.5f, innerRadius = 0.34f, rounding = CornerRounding(0.17f), centerX = 0.5f, centerY = 0.5f)
+        RoundedPolygon.star(8, radius = 0.5f, innerRadius = 0.38f, rounding = CornerRounding(0.17f), centerX = 0.5f, centerY = 0.5f)
     }
     val clover: RoundedPolygon by lazy {
-        RoundedPolygon.star(4, radius = 0.5f, innerRadius = 0.27f, rounding = CornerRounding(0.17f), centerX = 0.5f, centerY = 0.5f)
+        RoundedPolygon.star(4, radius = 0.5f, innerRadius = 0.34f, rounding = CornerRounding(0.17f), centerX = 0.5f, centerY = 0.5f)
     }
     val sunny: RoundedPolygon by lazy {
         RoundedPolygon.star(12, radius = 0.5f, innerRadius = 0.44f, rounding = CornerRounding(0.07f), centerX = 0.5f, centerY = 0.5f)
@@ -117,4 +117,14 @@ fun buttonShapeOf(style: ButtonShapeStyle): Shape = when (style) {
     ButtonShapeStyle.ROUNDED -> RoundedCornerShape(16.dp)
     ButtonShapeStyle.CUT -> CutCornerShape(12.dp)
     ButtonShapeStyle.SQUARE -> RoundedCornerShape(6.dp)
+}
+
+/** Доля размера значка, которую может занимать содержимое, не выходя за края формы. */
+fun iconContentScale(style: IconShapeStyle): Float = when (style) {
+    IconShapeStyle.CIRCLE -> 0.74f
+    IconShapeStyle.SQUIRCLE -> 0.8f
+    IconShapeStyle.SUNNY -> 0.68f
+    IconShapeStyle.COOKIE -> 0.66f
+    IconShapeStyle.FLOWER -> 0.6f
+    IconShapeStyle.CLOVER -> 0.58f
 }

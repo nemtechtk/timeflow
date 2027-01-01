@@ -18,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -235,8 +237,9 @@ fun WavyProgress(
     amp: Dp = 2.5.dp,
     wavelength: Dp = 20.dp,
     stroke: Dp = 4.dp,
+    animated: Boolean = false,
 ) {
-    val phase = rememberLoop(2400)
+    val phase: State<Float> = if (animated) rememberLoop(2400) else remember { mutableFloatStateOf(0f) }
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "wp")
     Canvas(modifier) {
         val sw = stroke.toPx()

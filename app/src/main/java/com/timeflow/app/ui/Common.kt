@@ -61,9 +61,10 @@ import kotlin.math.roundToInt
 @Composable
 fun rememberPeriod(kind: PeriodKind, offset: Int, tick: Int, access: Boolean): State<PeriodStats?> {
     val ctx = LocalContext.current.applicationContext
-    return produceState<PeriodStats?>(null, kind, offset, tick, access) {
+    val raw by produceState<PeriodStats?>(null, kind, offset, tick, access) {
         value = if (access) withContext(Dispatchers.Default) { UsageRepo.period(ctx, kind, offset) } else null
     }
+    return rememberUpdatedState(raw?.takeIf { it.kind == kind && it.offset == offset })
 }
 
 fun openUsageAccess(ctx: Context) {
@@ -136,14 +137,18 @@ fun TfCard(
     val color = (container ?: st.cardColor).copy(alpha = st.cardAlpha)
     val contentColor = if (container == null) st.onCard else contentColorFor(container)
     val sh = shape ?: st.cardShape
+    val body: @Composable () -> Unit = {
+        if (container == null && st.settings.cardColor != 0) {
+            MaterialTheme(
+                colorScheme = MaterialTheme.colorScheme.copy(onSurface = st.onCard, onSurfaceVariant = st.onCard.copy(alpha = 0.75f)),
+                typography = MaterialTheme.typography, shapes = MaterialTheme.shapes,
+            ) { Column(Modifier.padding(padding), content = content) }
+        } else Column(Modifier.padding(padding), content = content)
+    }
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier, shape = sh, color = color, contentColor = contentColor) {
-            Column(Modifier.padding(padding), content = content)
-        }
+        Surface(onClick = onClick, modifier = modifier, shape = sh, color = color, contentColor = contentColor, content = body)
     } else {
-        Surface(modifier = modifier, shape = sh, color = color, contentColor = contentColor) {
-            Column(Modifier.padding(padding), content = content)
-        }
+        Surface(modifier = modifier, shape = sh, color = color, contentColor = contentColor, content = body)
     }
 }
 
@@ -160,7 +165,7 @@ fun TfButton(
     val st = LocalTf.current
     val content: @Composable RowScope.() -> Unit = {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
     if (tonal) FilledTonalButton(onClick = onClick, modifier = modifier, enabled = enabled, shape = st.buttonShape, content = content)
     else Button(onClick = onClick, modifier = modifier, enabled = enabled, shape = st.buttonShape, content = content)
@@ -192,14 +197,15 @@ fun SegmentedPills(options: List<String>, selected: Int, modifier: Modifier = Mo
 fun AppIcon(pkg: String, size: Dp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.applicationContext
     val st = LocalTf.current
-    val bmp by produceState<android.graphics.Bitmap?>(IconCache.peek(pkg), pkg) {
-        if (value == null) value = withContext(Dispatchers.IO) { IconCache.load(ctx, pkg) }
+    var bmp by remember(pkg) { mutableStateOf(IconCache.peek(pkg)) }
+    LaunchedEffect(pkg) {
+        if (bmp == null) bmp = withContext(Dispatchers.IO) { IconCache.load(ctx, pkg) }
     }
     Box(
         modifier.size(size).clip(st.iconShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
-        bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().padding(size * 0.1f)) }
+        bmp?.let { Image(it.asImageBitmap(), null, Modifier.size(size * iconContentScale(st.settings.iconShape))) }
     }
 }
 
@@ -211,7 +217,7 @@ fun IconBadge(
 ) {
     val st = LocalTf.current
     Box(modifier.size(size).clip(st.iconShape).background(container), contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(size * 0.5f), tint = tint)
+        Icon(icon, null, Modifier.size(size * minOf(0.5f, iconContentScale(st.settings.iconShape) * 0.75f)), tint = tint)
     }
 }
 
@@ -295,7 +301,7 @@ fun NoAccessCard(openSettings: (() -> Unit)? = null) {
 @Composable
 fun LoadingBox() {
     Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-        WavyProgress(0.6f, Modifier.width(140.dp).height(16.dp))
+        WavyProgress(0.6f, Modifier.width(140.dp).height(16.dp), animated = true)
     }
 }
 
