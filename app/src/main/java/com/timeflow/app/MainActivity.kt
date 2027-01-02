@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        preferHighRefreshRate()
         enableEdgeToEdge()
         WidgetUpdater.schedule(this)
         setContent { TimeFlowTheme { TimeFlowApp(access, tick) } }
@@ -58,6 +59,17 @@ class MainActivity : ComponentActivity() {
                 while (true) { delay(60_000); tick++ }
             }
         }
+    }
+
+    /** Некоторые прошивки держат приложения на 60 Гц — просим максимальную частоту экрана. */
+    @Suppress("DEPRECATION")
+    private fun preferHighRefreshRate() {
+        val d = windowManager.defaultDisplay ?: return
+        val now = d.mode
+        val best = d.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 
     override fun onResume() {

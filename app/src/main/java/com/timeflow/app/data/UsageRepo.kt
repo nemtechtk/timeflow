@@ -331,7 +331,7 @@ object UsageRepo {
 }
 
 object IconCache {
-    private val lru = LruCache<String, Bitmap>(120)
+    private val lru = LruCache<String, Bitmap>(200)
     fun peek(pkg: String): Bitmap? = lru.get(pkg)
     fun load(ctx: Context, pkg: String): Bitmap? {
         lru.get(pkg)?.let { return it }
@@ -357,14 +357,15 @@ object IconCache {
         // Обычная картинка: обрезаем прозрачные поля; цельную «плашку» увеличиваем, чтобы форма резала её саму
         val src = icon.toBitmap(size, size)
         var l = size; var t = size; var r = 0; var b = 0
-        for (y in 0 until size) for (x in 0 until size) if ((src.getPixel(x, y) ushr 24) > 40) {
+        val px = IntArray(size * size).also { src.getPixels(it, 0, size, 0, 0, size, size) }
+        for (y in 0 until size) for (x in 0 until size) if ((px[y * size + x] ushr 24) > 40) {
             if (x < l) l = x
             if (x > r) r = x
             if (y < t) t = y
             if (y > b) b = y
         }
         if (r <= l || b <= t) return src
-        fun solid(fx: Float, fy: Float) = (src.getPixel(l + ((r - l) * fx).toInt(), t + ((b - t) * fy).toInt()) ushr 24) > 200
+        fun solid(fx: Float, fy: Float) = (px[(t + ((b - t) * fy).toInt()) * size + l + ((r - l) * fx).toInt()] ushr 24) > 200
         val plate = solid(0.5f, 0.04f) && solid(0.5f, 0.96f) && solid(0.04f, 0.5f) && solid(0.96f, 0.5f) &&
             solid(0.16f, 0.16f) && solid(0.84f, 0.84f)
         val half = (size * (if (plate) 1.22f else 0.72f) / 2).toInt()

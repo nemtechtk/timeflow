@@ -12,7 +12,8 @@ enum class ThemeMode(val title: String) { SYSTEM("Системная"), LIGHT("�
 enum class BgEffect(val title: String) {
     NONE("Без эффекта"), GRADIENT("Градиент"), WAVES("Волны"), STARS("Звёзды"),
     DOTS("Точки"), SHAPES("Фигуры"), BUBBLES("Пузыри"),
-    AURORA("Сияние"), SNOW("Снег"), RAIN("Дождь"), FIREFLIES("Светлячки"), ORBITS("Орбиты"), METEORS("Метеоры")
+    AURORA("Сияние"), SNOW("Снег"), RAIN("Дождь"), FIREFLIES("Светлячки"), ORBITS("Орбиты"), METEORS("Метеоры"),
+    BOKEH("Боке"), GRID("Неон-сетка"), CONFETTI("Конфетти"), HEARTS("Сердца"), LEAVES("Листья"), RIPPLES("Круги на воде")
 }
 
 enum class CardShapeStyle(val title: String) {

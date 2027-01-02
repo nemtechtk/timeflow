@@ -14,6 +14,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -159,17 +162,35 @@ fun BackgroundEffect(effect: BgEffect, modifier: Modifier = Modifier) {
                 drawCircle(c2.copy(alpha = 0.10f), r, Offset(x, y))
                 drawCircle(c2.copy(alpha = 0.28f), r, Offset(x, y), style = Stroke(1.5.dp.toPx()))
             }
-            BgEffect.AURORA -> for (k in 0..2) {
-                val path = Path()
-                fun wy(x: Float) = h * (0.14f + 0.2f * k) +
-                    h * 0.06f * sin(x / w * tau * (1f + k * 0.4f) + time * tau * (k + 2)) +
-                    h * 0.03f * sin(x / w * tau * 2.6f - time * tau * 3)
-                path.moveTo(0f, wy(0f))
-                var x = 0f
-                while (x < w) { x = min(x + 12f, w); path.lineTo(x, wy(x)) }
-                drawPath(path, cols[k].copy(alpha = 0.07f), style = Stroke(110.dp.toPx()))
-                drawPath(path, cols[k].copy(alpha = 0.10f), style = Stroke(52.dp.toPx()))
-                drawPath(path, cols[k].copy(alpha = 0.16f), style = Stroke(12.dp.toPx()))
+            BgEffect.AURORA -> {
+                // звёзды позади и три «занавеса» с вертикальными лучами
+                motes.take(70).forEach { m ->
+                    val tw = 0.5f + 0.5f * sin(time * tau * (3 + m.k) + m.phase)
+                    drawCircle(c1.copy(alpha = 0.10f + 0.3f * tw), (0.6f + m.s).dp.toPx(), Offset(m.x * w, m.y * h * 0.7f))
+                }
+                val glow = listOf(lerp(Color(0xFF3DF5A6), c1, 0.25f), lerp(Color(0xFF35C8FF), c2, 0.3f), lerp(Color(0xFFB266FF), c3, 0.3f))
+                for (k in 0..2) {
+                    val base = h * (0.34f + 0.17f * k)
+                    val tall = h * (0.30f - 0.03f * k)
+                    fun low(x: Float) = base + h * 0.055f * sin(x / w * tau * (0.9f + 0.35f * k) + time * tau * (k + 1) + k * 2f) +
+                        h * 0.022f * sin(x / w * tau * 2.7f - time * tau * (k + 2))
+                    fun rise(x: Float) = tall * (0.75f + 0.25f * sin(x / w * tau * 1.8f + time * tau * (k + 2)))
+                    val path = Path()
+                    val n = 28
+                    path.moveTo(0f, low(0f))
+                    for (i in 1..n) { val x = w * i / n; path.lineTo(x, low(x)) }
+                    for (i in n downTo 0) { val x = w * i / n; path.lineTo(x, low(x) - rise(x)) }
+                    path.close()
+                    drawPath(path, Brush.verticalGradient(
+                        0f to Color.Transparent, 0.55f to glow[k].copy(alpha = 0.16f), 0.88f to glow[k].copy(alpha = 0.34f), 1f to Color.Transparent,
+                        startY = base - tall * 1.15f, endY = base + h * 0.075f))
+                    for (i in 0..22) {
+                        val x = w * (i + 0.5f) / 23f
+                        val a = 0.5f + 0.5f * sin(time * tau * (6 + (i + k) % 4) + i * 1.7f + k)
+                        drawLine(glow[k].copy(alpha = 0.04f + 0.13f * a), Offset(x, low(x) - rise(x) * (0.45f + 0.45f * a)), Offset(x, low(x)),
+                            strokeWidth = (3f + 5f * a).dp.toPx(), cap = StrokeCap.Round)
+                    }
+                }
             }
             BgEffect.SNOW -> motes.forEach { m ->
                 val prog = (time * (3 + m.k) + m.y) % 1f
@@ -219,6 +240,65 @@ fun BackgroundEffect(effect: BgEffect, modifier: Modifier = Modifier) {
                             head, tail, strokeWidth = 2.5.dp.toPx())
                         drawCircle(c1.copy(alpha = fade), 2.5.dp.toPx(), head)
                     }
+                }
+            }
+            BgEffect.BOKEH -> motes.take(22).forEach { m ->
+                val a = time * tau * (1 + m.k % 2) + m.phase
+                val pos = Offset(m.x * w + 40.dp.toPx() * sin(a), m.y * h + 40.dp.toPx() * cos(a))
+                val r = (18f + 52f * m.s).dp.toPx()
+                drawCircle(cols[m.k % 3].copy(alpha = 0.07f + 0.04f * sin(a * 2)), r, pos)
+                drawCircle(cols[m.k % 3].copy(alpha = 0.14f), r, pos, style = Stroke(1.5.dp.toPx()))
+            }
+            BgEffect.GRID -> {
+                val horizon = h * 0.55f
+                drawCircle(c2.copy(alpha = 0.22f), w * 0.22f, Offset(w / 2, horizon - w * 0.08f))
+                for (i in 0 until 12) {
+                    val q = (i + (time * 20) % 1f) / 12f
+                    val y = horizon + (h - horizon) * q * q
+                    drawLine(c1.copy(alpha = 0.08f + 0.3f * q), Offset(0f, y), Offset(w, y), 1.5.dp.toPx())
+                }
+                for (i in -8..8) drawLine(c1.copy(alpha = 0.18f), Offset(w / 2 + i * w * 0.04f, horizon), Offset(w / 2 + i * w * 0.28f, h), 1.5.dp.toPx())
+            }
+            BgEffect.CONFETTI -> motes.take(60).forEachIndexed { i, m ->
+                val prog = (time * (4 + m.k) + m.y) % 1f
+                val pos = Offset(m.x * w + 24.dp.toPx() * sin(prog * tau * 3 + m.phase), prog * (h + 40f) - 20f)
+                val bw = (6f + 5f * m.s).dp.toPx()
+                rotate(prog * 720f + i * 37f, pos) {
+                    drawRect(cols[i % 3].copy(alpha = 0.4f), Offset(pos.x - bw / 2, pos.y - bw / 4), Size(bw, bw / 2))
+                }
+            }
+            BgEffect.HEARTS -> motes.take(22).forEachIndexed { i, m ->
+                val prog = (time * (2 + m.k % 3) + m.y) % 1f
+                val r = (7f + 12f * m.s).dp.toPx()
+                val x = m.x * w + 20.dp.toPx() * sin(prog * tau * 2 + m.phase)
+                val y = h + r - prog * (h + r * 2)
+                val p = Path().apply {
+                    moveTo(x, y + r * 0.8f)
+                    cubicTo(x - r * 1.6f, y - r * 0.2f, x - r * 0.7f, y - r * 1.3f, x, y - r * 0.4f)
+                    cubicTo(x + r * 0.7f, y - r * 1.3f, x + r * 1.6f, y - r * 0.2f, x, y + r * 0.8f)
+                }
+                drawPath(p, cols[i % 3].copy(alpha = 0.22f))
+            }
+            BgEffect.LEAVES -> motes.take(24).forEachIndexed { i, m ->
+                val prog = (time * (2 + m.k) + m.y) % 1f
+                val pos = Offset(m.x * w + 60.dp.toPx() * sin(prog * tau * 2 + m.phase), prog * (h + 80f) - 40f)
+                val r = (9f + 10f * m.s).dp.toPx()
+                rotate(60f * sin(prog * tau * 4 + m.phase), pos) {
+                    val p = Path().apply {
+                        moveTo(pos.x - r, pos.y)
+                        quadraticBezierTo(pos.x, pos.y - r, pos.x + r, pos.y)
+                        quadraticBezierTo(pos.x, pos.y + r, pos.x - r, pos.y)
+                    }
+                    drawPath(p, cols[i % 3].copy(alpha = 0.3f))
+                    drawLine(cols[i % 3].copy(alpha = 0.5f), Offset(pos.x - r, pos.y), Offset(pos.x + r, pos.y), 1.dp.toPx())
+                }
+            }
+            BgEffect.RIPPLES -> motes.take(7).forEachIndexed { i, m ->
+                val prog = (time * (7 + m.k) + i / 7f) % 1f
+                val center = Offset(m.x * w, m.y * h)
+                for (ring in 0..2) {
+                    val q = prog - ring * 0.13f
+                    if (q > 0f) drawCircle(cols[i % 3].copy(alpha = (1f - q) * 0.35f), q * 130.dp.toPx(), center, style = Stroke(2.dp.toPx()))
                 }
             }
             BgEffect.NONE -> Unit

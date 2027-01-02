@@ -132,8 +132,8 @@ fun SettingsScreen(access: Boolean, pad: PaddingValues) {
         TfCard(Modifier.fillMaxWidth().appear(3)) {
             Text("О приложении", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Text("TimeFlow 1.4", style = MaterialTheme.typography.bodyMedium)
-            Text("Авторы: @nemtech, @a212bek, @claude", style = MaterialTheme.typography.bodyMedium)
+            Text("TimeFlow 1.5", style = MaterialTheme.typography.bodyMedium)
+            Text("@nemtechtk — автор\n@a212bek — соавтор\n@claude.ai — соавтор", style = MaterialTheme.typography.bodyMedium)
             Text(
                 "Статистика берётся из системного UsageStats API и обрабатывается только на устройстве. " +
                     "Приложение не требует интернета и ничего не отправляет. История по дням сохраняется на телефоне.",

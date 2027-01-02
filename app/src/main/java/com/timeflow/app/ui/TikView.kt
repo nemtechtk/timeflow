@@ -1,5 +1,8 @@
 package com.timeflow.app.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -9,89 +12,46 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.timeflow.app.R
 import com.timeflow.app.data.Tik
 import com.timeflow.app.data.TikHat
 import com.timeflow.app.data.TikMood
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
-/** Часики с глазами, руками и ногами. Один рисунок для приложения и виджета; [t] = 0..1 — фаза анимации. */
-fun drawTik(c: Canvas, size: Float, mood: TikMood, hat: TikHat, body: Int, t: Float) {
-    val red = mood == TikMood.ANGRY || mood == TikMood.FURIOUS
-    val ink = 0xFF231F26.toInt()
+private val sprites = HashMap<Int, Bitmap>()
+
+/** Спрайт и точка на кнопке часов (в долях размера), куда надевается шапка. */
+private fun spriteOf(mood: TikMood, calm: Boolean): Triple<Int, Float, Float> = when {
+    calm && mood == TikMood.OK -> Triple(R.drawable.tik_sad, 0.457f, 0.15f)
+    mood == TikMood.SLEEP -> Triple(R.drawable.tik_sleep, 0.46f, 0.10f)
+    mood == TikMood.HAPPY -> Triple(R.drawable.tik_stars, 0.373f, 0.135f)
+    mood == TikMood.OK -> Triple(R.drawable.tik_cheer, 0.47f, 0.09f)
+    mood == TikMood.WORRIED -> Triple(R.drawable.tik_surprised, 0.443f, 0.10f)
+    else -> Triple(R.drawable.tik_angry, 0.483f, 0.11f)
+}
+
+/** Рисует Тика с шапкой в квадрате size×size — общий код приложения и виджета. */
+@Synchronized
+fun drawTik(ctx: Context, c: Canvas, size: Float, mood: TikMood, hat: TikHat) {
+    val (res, kx, ky) = spriteOf(mood, Tik.isCalm(ctx))
+    val bmp = sprites.getOrPut(res) { BitmapFactory.decodeResource(ctx.resources, res, BitmapFactory.Options().apply { inScaled = false }) }
+    c.drawBitmap(bmp, null, RectF(0f, 0f, size, size), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    if (hat == TikHat.NONE) return
     c.save()
     c.scale(size / 100f, size / 100f)
-    val wave = sin(t * 2 * PI).toFloat()
-    val shake = if (mood == TikMood.FURIOUS) sin(t * 24 * PI).toFloat() * 1.8f else 0f
-    c.translate(shake, if (red) 0f else wave * 2f)
+    c.translate(kx * 100f, ky * 100f)
+    c.scale(0.7f, 0.7f)
+    c.translate(-50f, -22f)
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = 4.5f; color = body
-    }
-    // ноги
-    c.drawLine(39f, 76f, 35f, 90f, line); c.drawLine(61f, 76f, 65f, 90f, line)
-    c.drawLine(35f, 90f, 28f, 91f, line); c.drawLine(65f, 90f, 72f, 91f, line)
-    // руки: радуется — вверх, злится — в боки и трясёт
-    val armY = when {
-        mood == TikMood.HAPPY -> 30f + wave * 7f
-        red -> 66f + shake * 2
-        mood == TikMood.SLEEP -> 68f
-        else -> 58f + wave * 3f
-    }
-    c.drawLine(23f, 52f, 8f, armY, line); c.drawLine(77f, 52f, 92f, armY, line)
-    // корпус и кнопка сверху
-    c.drawLine(50f, 20f, 50f, 14f, line)
-    fill.color = body; c.drawCircle(50f, 50f, 30f, fill)
-    fill.color = when (mood) { TikMood.FURIOUS -> 0xFFFF8A80.toInt(); TikMood.ANGRY -> 0xFFFFC1BA.toInt(); else -> 0xFFFFFBF5.toInt() }
-    c.drawCircle(50f, 50f, 25f, fill)
-    val tick = Paint(line).apply { strokeWidth = 1.5f }
-    for (i in 0 until 12) {
-        val a = i * PI / 6
-        c.drawLine(50f + 21f * cos(a).toFloat(), 50f + 21f * sin(a).toFloat(), 50f + 23.5f * cos(a).toFloat(), 50f + 23.5f * sin(a).toFloat(), tick)
-    }
-    // глаза
-    val dark = Paint(line).apply { color = ink; strokeWidth = 2.6f }
-    val blink = mood == TikMood.SLEEP || (t > 0.93f && !red)
-    for (x in floatArrayOf(41f, 59f)) {
-        if (blink) c.drawLine(x - 4f, 45f, x + 4f, 45f, dark)
-        else {
-            fill.color = ink; c.drawCircle(x, 45f, if (mood == TikMood.FURIOUS) 3f else 4f, fill)
-            fill.color = -1; c.drawCircle(x + 1.4f, 43.6f, 1.3f, fill)
-        }
-    }
-    // брови
-    if (red) { c.drawLine(34f, 35f, 46f, 40f, dark); c.drawLine(66f, 35f, 54f, 40f, dark) }
-    if (mood == TikMood.WORRIED) { c.drawLine(35f, 39f, 45f, 36f, dark); c.drawLine(65f, 39f, 55f, 36f, dark) }
-    // рот
-    val mouth = Path()
-    when (mood) {
-        TikMood.HAPPY -> { mouth.moveTo(40f, 56f); mouth.quadTo(50f, 69f, 60f, 56f) }
-        TikMood.OK -> { mouth.moveTo(43f, 59f); mouth.quadTo(50f, 64f, 57f, 59f) }
-        TikMood.WORRIED -> { mouth.moveTo(42f, 61f); mouth.quadTo(46f, 57f, 50f, 61f); mouth.quadTo(54f, 65f, 58f, 61f) }
-        TikMood.ANGRY -> { mouth.moveTo(41f, 65f); mouth.quadTo(50f, 54f, 59f, 65f) }
-        TikMood.FURIOUS -> mouth.addOval(RectF(42f, 56f, 58f, 68f), Path.Direction.CW)
-        TikMood.SLEEP -> { mouth.moveTo(46f, 60f); mouth.lineTo(54f, 60f) }
-    }
-    if (mood == TikMood.FURIOUS) { fill.color = ink; c.drawPath(mouth, fill) } else c.drawPath(mouth, dark)
-    // пар из ушей
-    if (mood == TikMood.FURIOUS) {
-        fill.color = 0xFFB0A8B4.toInt()
-        for (k in 0..2) {
-            val p = (t * 6 + k / 3f) % 1f
-            fill.alpha = ((1f - p) * 220).toInt()
-            c.drawCircle(20f - p * 12f, 28f - p * 18f, 3f + p * 5f, fill)
-            c.drawCircle(80f + p * 12f, 28f - p * 18f, 3f + p * 5f, fill)
-        }
-        fill.alpha = 255
-    }
     // шапки
     when (hat) {
         TikHat.NONE -> Unit
@@ -126,11 +86,18 @@ fun TikCard(totalMs: Long, goalMs: Long, tick: Int) {
     val (coins, mood, hat) = state
     val angry = mood == TikMood.ANGRY || mood == TikMood.FURIOUS
     val phase = rememberLoop(3000)
-    val body = (if (angry) cs.error else cs.primary).toArgb()
     TfCard(Modifier.fillMaxWidth(), container = if (angry) cs.errorContainer else null, onClick = { shop = !shop }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.foundation.Canvas(Modifier.size(104.dp)) {
-                drawIntoCanvas { drawTik(it.nativeCanvas, size.minDimension, mood, hat, body, phase.value) }
+            androidx.compose.foundation.Canvas(
+                // анимация только двигает слой: картинка не перерисовывается каждый кадр
+                Modifier.size(128.dp).graphicsLayer {
+                    val w = phase.value * 2f * PI.toFloat()
+                    transformOrigin = TransformOrigin(0.5f, 0.95f)
+                    if (mood == TikMood.FURIOUS) { translationX = sin(w * 14) * 3.dp.toPx() }
+                    else { scaleY = 1f + 0.025f * sin(w * 2); rotationZ = 2.5f * sin(w) }
+                }
+            ) {
+                drawIntoCanvas { drawTik(ctx, it.nativeCanvas, size.minDimension, mood, hat) }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

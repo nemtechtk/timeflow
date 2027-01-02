@@ -268,7 +268,7 @@ object WidgetRenderer {
         val size = min(w - 12, h - 34).coerceAtLeast(30f)
         c.save()
         c.translate((w - size) / 2, 6f)
-        drawTik(c, size, mood, Tik.hat(ctx), if (red > 0) p.bad else p.accent, if (mood == TikMood.FURIOUS) 0.02f else 0.25f)
+        drawTik(ctx, c, size, mood, Tik.hat(ctx))
         c.restore()
         val text = when (mood) {
             TikMood.ANGRY -> "Хватит!"
