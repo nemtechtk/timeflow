@@ -44,7 +44,7 @@ object Alerts {
 
         val goalMs = store.state.value.dailyGoalMin * 60_000L
         if (goalMs > 0 && day.totalMs > goalMs && sent.add("goal$suffix")) {
-            show(ctx, 1, "Дневная цель превышена", "Сегодня ${fmtDur(day.totalMs)} из ${fmtDur(goalMs)}")
+            show(ctx, 1, "Тик злится: цель превышена", "Сегодня ${fmtDur(day.totalMs)} из ${fmtDur(goalMs)}")
         }
         store.limits.value.forEach { (pkg, min) ->
             val used = day.apps.firstOrNull { it.pkg == pkg } ?: return@forEach

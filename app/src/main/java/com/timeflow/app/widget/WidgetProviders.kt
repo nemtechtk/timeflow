@@ -50,6 +50,7 @@ class TimeWidget : BaseWidget(WidgetKind.TIME)
 class DayWidget : BaseWidget(WidgetKind.DAY)
 class TopAppsWidget : BaseWidget(WidgetKind.TOP)
 class ChartWidget : BaseWidget(WidgetKind.CHART)
+class TikWidget : BaseWidget(WidgetKind.TIK)
 
 class WidgetWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {

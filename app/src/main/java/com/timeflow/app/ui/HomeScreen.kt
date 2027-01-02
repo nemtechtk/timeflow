@@ -67,6 +67,8 @@ fun HomeScreen(access: Boolean, tick: Int, pad: PaddingValues, openApps: () -> U
         val t = today
         if (t == null) { LoadingBox(); return@Page }
 
+        TikCard(t.totalMs, st.settings.dailyGoalMin * 60_000L, tick)
+
         // --- Hero
         TfCard(Modifier.fillMaxWidth().appear(1), onClick = openStats) {
             Row(verticalAlignment = Alignment.CenterVertically) {

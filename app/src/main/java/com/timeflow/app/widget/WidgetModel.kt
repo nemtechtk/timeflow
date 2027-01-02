@@ -16,6 +16,7 @@ enum class WidgetKind(
     DAY("Статистика дня", "Время, запуски, разблокировки и сравнение (4×2)", 280f, 120f, DayWidget::class.java),
     TOP("Топ приложений", "Самые используемые приложения сегодня (4×3)", 280f, 190f, TopAppsWidget::class.java),
     CHART("График", "По часам за сегодня или за неделю (4×2)", 280f, 140f, ChartWidget::class.java),
+    TIK("Тик", "Часики, которые злятся, когда вы много в телефоне (2×2)", 130f, 130f, TikWidget::class.java),
 }
 
 enum class WStyle(val title: String) {

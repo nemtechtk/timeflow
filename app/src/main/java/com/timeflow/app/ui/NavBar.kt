@@ -1,5 +1,9 @@
 package com.timeflow.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
+import com.timeflow.app.data.DockStyle
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -31,27 +35,46 @@ fun TfNavBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect: (I
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
-    Surface(color = cs.surfaceContainer, contentColor = cs.onSurface) {
-        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp)) {
-            val itemPx = with(density) { (maxWidth / items.size - 4.dp).toPx() }
+    val dock = st.settings.dockStyle
+    val floating = dock != DockStyle.CLASSIC
+    Surface(
+        color = cs.surfaceContainer, contentColor = cs.onSurface,
+        shape = if (floating) RoundedCornerShape(32.dp) else RectangleShape,
+        shadowElevation = if (floating) 10.dp else 0.dp,
+        border = if (floating) BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)) else null,
+        modifier = if (floating) Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp) else Modifier,
+    ) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().then(if (floating) Modifier else Modifier.navigationBarsPadding())
+                .padding(horizontal = 4.dp, vertical = 8.dp)
+        ) {
+            val itemW = maxWidth / items.size
+            val itemPx = with(density) { (itemW - 4.dp).toPx() }
             val widest = items.maxOf { measurer.measure(it.first, style.copy(fontSize = 12.sp)).size.width }
             val size = (12f * minOf(1f, itemPx / widest)).sp
+            // индикатор «перетекает» между вкладками
+            val x by animateDpAsState(itemW * selected + (itemW - 52.dp) / 2, spring(dampingRatio = 0.6f, stiffness = 300f), label = "x")
+            Box(Modifier.offset(x = x).size(52.dp, 32.dp).clip(st.buttonShape).background(cs.primaryContainer))
             Row(Modifier.fillMaxWidth()) {
                 items.forEachIndexed { i, (title, icon) ->
                     val active = i == selected
-                    val bg by animateColorAsState(if (active) cs.primaryContainer else Color.Transparent, label = "nav")
-                    val zoom = animateFloatAsState(if (active) 1.18f else 1f, spring(dampingRatio = 0.4f, stiffness = 450f), label = "navZoom")
-                    val pill by animateDpAsState(if (active) 56.dp else 40.dp, spring(dampingRatio = 0.55f, stiffness = 400f), label = "navPill")
+                    val zoom = animateFloatAsState(if (active) 1.2f else 1f, spring(dampingRatio = 0.35f, stiffness = 400f), label = "zoom")
+                    val turn = animateFloatAsState(if (active) 360f else 0f, spring(dampingRatio = 0.7f, stiffness = 120f), label = "turn")
                     Column(
                         Modifier.weight(1f).selectable(selected = active, role = Role.Tab) { onSelect(i) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.size(pill, 32.dp).clip(st.buttonShape).background(bg), contentAlignment = Alignment.Center) {
-                            Icon(icon, null, Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }, tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant)
+                        Box(Modifier.size(52.dp, 32.dp), contentAlignment = Alignment.Center) {
+                            Icon(icon, title, Modifier.graphicsLayer {
+                                scaleX = zoom.value; scaleY = zoom.value
+                                rotationZ = if (st.animations && i == 4) turn.value else 0f
+                            }, tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant)
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(title, style = style.copy(fontSize = size), maxLines = 1, softWrap = false,
-                            color = if (active) cs.onSurface else cs.onSurfaceVariant)
+                        if (dock != DockStyle.MINIMAL || active) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(title, style = style.copy(fontSize = size), maxLines = 1, softWrap = false,
+                                color = if (active) cs.onSurface else cs.onSurfaceVariant)
+                        }
                     }
                 }
             }

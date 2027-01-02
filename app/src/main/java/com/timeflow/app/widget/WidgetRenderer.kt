@@ -21,6 +21,9 @@ import com.timeflow.app.data.IconShapeStyle
 import com.timeflow.app.data.SettingsStore
 import com.timeflow.app.ui.Polys
 import com.timeflow.app.ui.ShapeSpec
+import com.timeflow.app.ui.drawTik
+import com.timeflow.app.data.Tik
+import com.timeflow.app.data.TikMood
 import com.timeflow.app.ui.buildScheme
 import com.timeflow.app.ui.plural
 import java.time.DayOfWeek
@@ -98,6 +101,7 @@ object WidgetRenderer {
             WidgetKind.TIME -> drawTime(c, wDp, hDp, p, d)
             WidgetKind.DAY -> drawDay(c, wDp, hDp, p, d)
             WidgetKind.TOP -> drawTop(c, wDp, hDp, p, d, iconShape)
+            WidgetKind.TIK -> drawTikWidget(ctx, c, wDp, hDp, p, d)
             WidgetKind.CHART -> drawChart(c, wDp, hDp, cfg, p, d)
         }
         return bmp
@@ -256,6 +260,25 @@ object WidgetRenderer {
     }
 
     // ------------------------------------------------------------ виджеты
+    private fun drawTikWidget(ctx: Context, c: Canvas, w: Float, h: Float, p: WPalette, d: WidgetData) {
+        val mood = Tik.mood(ctx, d.todayMs, d.goalMs)
+        val red = when (mood) { TikMood.FURIOUS -> 150; TikMood.ANGRY -> 80; else -> 0 }
+        if (red > 0) c.drawRoundRect(RectF(4f, 4f, w - 4, h - 4), 22f, 22f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(0xFFE53935.toInt(), red) })
+        val size = min(w - 12, h - 34).coerceAtLeast(30f)
+        c.save()
+        c.translate((w - size) / 2, 6f)
+        drawTik(c, size, mood, Tik.hat(ctx), if (red > 0) p.bad else p.accent, if (mood == TikMood.FURIOUS) 0.02f else 0.25f)
+        c.restore()
+        val text = when (mood) {
+            TikMood.ANGRY -> "Хватит!"
+            TikMood.FURIOUS -> "Я В ЯРОСТИ!"
+            else -> fmt(d.todayMs)
+        }
+        val s = fit(text, w - 16, 15f, true)
+        c.drawText(text, w / 2, h - 11, paint(p.text, s, true, Paint.Align.CENTER))
+    }
+
     private fun drawTime(c: Canvas, w: Float, h: Float, p: WPalette, d: WidgetData) {
         val wide = w >= h * 1.45f
         val pad = 12f

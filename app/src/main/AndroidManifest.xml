@@ -71,5 +71,9 @@
         </receiver>
 
         <receiver android:name=".TickReceiver" android:exported="false" />
+        <receiver android:name=".widget.TikWidget" android:exported="true" android:label="@string/widget_tik_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tik_info" />
+        </receiver>
     </application>
 </manifest>

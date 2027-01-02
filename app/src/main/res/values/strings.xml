@@ -8,4 +8,6 @@
     <string name="widget_day_desc">Время, запуски и разблокировки за день</string>
     <string name="widget_top_desc">Самые используемые приложения сегодня</string>
     <string name="widget_chart_desc">График по часам или за неделю</string>
+    <string name="widget_tik_label">TimeFlow · Тик</string>
+    <string name="widget_tik_desc">Тик злится, когда вы долго в телефоне</string>
 </resources>

@@ -254,11 +254,12 @@ fun WavyRing(
     amp: Dp = 3.dp,
     waves: Int = 14,
 ) {
+    val waveAmp = LocalTf.current.settings.waveAmp
     val phase = rememberLoop(5000)
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(1300, easing = FastOutSlowInEasing), label = "ring")
     Canvas(modifier.graphicsLayer()) {
         val sw = strokeWidth.toPx()
-        val a = amp.toPx()
+        val a = amp.toPx() * waveAmp
         val r0 = size.minDimension / 2 - sw / 2 - a
         val c = Offset(size.width / 2, size.height / 2)
         val ph = phase.value * 2f * PI.toFloat()
@@ -293,11 +294,12 @@ fun WavyProgress(
     stroke: Dp = 4.dp,
     animated: Boolean = false,
 ) {
+    val waveAmp = LocalTf.current.settings.waveAmp
     val phase: State<Float> = if (animated) rememberLoop(2400) else remember { mutableFloatStateOf(0f) }
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "wp")
     Canvas(if (animated) modifier.graphicsLayer() else modifier) {
         val sw = stroke.toPx()
-        val a = amp.toPx()
+        val a = amp.toPx() * waveAmp
         val wl = wavelength.toPx()
         val my = size.height / 2
         val ph = phase.value * 2f * PI.toFloat()

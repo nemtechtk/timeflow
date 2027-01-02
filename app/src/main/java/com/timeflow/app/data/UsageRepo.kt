@@ -154,7 +154,7 @@ object UsageRepo {
     // ---------- Расчёт по дням ----------
     /** Дни [first, first + count) — завершённые дни кэшируются, сегодняшний считается заново. */
     @Synchronized
-    fun days(ctx: Context, first: Long, count: Int): List<DayAgg> {
+    fun days(ctx: Context, first: Long, count: Int, includeHidden: Boolean = false): List<DayAgg> {
         ensureLoaded(ctx)
         val now = System.currentTimeMillis()
         val today = dayStart(now)
@@ -175,7 +175,7 @@ object UsageRepo {
             }
         }
         if (dirty) { History.save(ctx, cache.values, ::epochDay); dirty = false }
-        val hidden = SettingsStore.get(ctx).hidden.value
+        val hidden = if (includeHidden) emptySet() else SettingsStore.get(ctx).hidden.value
         // для прошедших дней сохранённая запись надёжнее пересчёта
         return starts.map { s -> ((if (s < today) cache[s] else null) ?: fresh[s] ?: DayAgg(s)).without(hidden) }
     }
@@ -335,7 +335,42 @@ object IconCache {
     fun peek(pkg: String): Bitmap? = lru.get(pkg)
     fun load(ctx: Context, pkg: String): Bitmap? {
         lru.get(pkg)?.let { return it }
-        return runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(112, 112) }
-            .getOrNull()?.also { lru.put(pkg, it) }
+        return runCatching { render(ctx, pkg) }.getOrNull()?.also { lru.put(pkg, it) }
+    }
+
+    /** Квадратный значок без системной маски: нужную форму накладывает интерфейс. */
+    private fun render(ctx: Context, pkg: String): Bitmap {
+        val size = 144
+        val icon = ctx.packageManager.getApplicationIcon(pkg)
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        if (icon is android.graphics.drawable.AdaptiveIconDrawable) {
+            fun layer(d: android.graphics.drawable.Drawable?, scale: Float) {
+                val half = (size * scale / 2).toInt()
+                d?.setBounds(size / 2 - half, size / 2 - half, size / 2 + half, size / 2 + half)
+                d?.draw(c)
+            }
+            layer(icon.background, 1.5f)
+            layer(icon.foreground, 1.32f)
+            return out
+        }
+        // Обычная картинка: обрезаем прозрачные поля; цельную «плашку» увеличиваем, чтобы форма резала её саму
+        val src = icon.toBitmap(size, size)
+        var l = size; var t = size; var r = 0; var b = 0
+        for (y in 0 until size) for (x in 0 until size) if ((src.getPixel(x, y) ushr 24) > 40) {
+            if (x < l) l = x
+            if (x > r) r = x
+            if (y < t) t = y
+            if (y > b) b = y
+        }
+        if (r <= l || b <= t) return src
+        fun solid(fx: Float, fy: Float) = (src.getPixel(l + ((r - l) * fx).toInt(), t + ((b - t) * fy).toInt()) ushr 24) > 200
+        val plate = solid(0.5f, 0.04f) && solid(0.5f, 0.96f) && solid(0.04f, 0.5f) && solid(0.96f, 0.5f) &&
+            solid(0.16f, 0.16f) && solid(0.84f, 0.84f)
+        val half = (size * (if (plate) 1.22f else 0.72f) / 2).toInt()
+        c.drawBitmap(src, android.graphics.Rect(l, t, r + 1, b + 1),
+            android.graphics.Rect(size / 2 - half, size / 2 - half, size / 2 + half, size / 2 + half),
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        return out
     }
 }

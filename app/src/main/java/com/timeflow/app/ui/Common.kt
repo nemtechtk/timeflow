@@ -300,7 +300,7 @@ fun AppIcon(pkg: String, size: Dp, modifier: Modifier = Modifier) {
         modifier.size(size).clip(st.iconShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
-        bmp?.let { Image(it.asImageBitmap(), null, Modifier.size(size * iconContentScale(st.settings.iconShape))) }
+        bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) }
     }
 }
 

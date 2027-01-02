@@ -235,7 +235,10 @@ private fun ColumnScope.Controls(store: SettingsStore) {
         }
 
         if (p == 4) Section("Скругления и анимации") {
-            LabeledSlider("Радиус скругления", s.cornerRadius, 0f..48f, "${s.cornerRadius.roundToInt()} dp") { v -> upd { it.copy(cornerRadius = v) } }
+            Text("Нижняя панель", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    SegmentedPills(DockStyle.entries.map { it.title }, s.dockStyle.ordinal) { i -> upd { it.copy(dockStyle = DockStyle.entries[i]) } }
+                    LabeledSlider("Высота волн", s.waveAmp, 0f..1.8f, "×${"%.1f".format(s.waveAmp)}") { v -> upd { it.copy(waveAmp = v) } }
+                    LabeledSlider("Радиус скругления", s.cornerRadius, 0f..48f, "${s.cornerRadius.roundToInt()} dp") { v -> upd { it.copy(cornerRadius = v) } }
             SwitchRow("Анимации", "Переходы, волны и фоновые эффекты", s.animations) { v -> upd { it.copy(animations = v) } }
             LabeledSlider("Скорость анимаций", s.animSpeed, 0.5f..2f, "×${"%.1f".format(s.animSpeed)}", enabled = s.animations) { v -> upd { it.copy(animSpeed = v) } }
         }

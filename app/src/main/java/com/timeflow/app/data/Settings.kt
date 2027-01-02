@@ -32,7 +32,11 @@ enum class PaletteKind(val title: String) {
     FRUIT_SALAD("Fruit Salad"), NEUTRAL("Neutral"), MONOCHROME("Mono")
 }
 
+enum class DockStyle(val title: String) { FLOATING("Парящий"), CLASSIC("Обычный"), MINIMAL("Минимал") }
+
 data class AppSettings(
+    val dockStyle: DockStyle = DockStyle.FLOATING,
+    val waveAmp: Float = 1f,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = Build.VERSION.SDK_INT >= 31,
     val seedColor: Int = 0xFF6750A4.toInt(),
@@ -59,6 +63,8 @@ private inline fun <reified T : Enum<T>> SharedPreferences.enumOf(key: String, d
 private fun readSettings(sp: SharedPreferences): AppSettings {
     val d = AppSettings()
     return AppSettings(
+        dockStyle = sp.enumOf("dockStyle", d.dockStyle),
+        waveAmp = sp.getFloat("waveAmp", d.waveAmp),
         themeMode = sp.enumOf("themeMode", d.themeMode),
         dynamicColor = sp.getBoolean("dynamicColor", d.dynamicColor),
         seedColor = sp.getInt("seedColor", d.seedColor),
@@ -80,6 +86,8 @@ private fun readSettings(sp: SharedPreferences): AppSettings {
 
 private fun writeSettings(sp: SharedPreferences, s: AppSettings) {
     sp.edit()
+        .putString("dockStyle", s.dockStyle.name)
+        .putFloat("waveAmp", s.waveAmp)
         .putString("themeMode", s.themeMode.name)
         .putBoolean("dynamicColor", s.dynamicColor)
         .putInt("seedColor", s.seedColor)
