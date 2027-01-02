@@ -1,8 +1,15 @@
 package com.timeflow.app.ui
 
+import com.timeflow.app.Ticker
+import com.timeflow.app.Alerts
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.widget.Toast
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,10 +28,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
@@ -36,8 +45,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +63,7 @@ import com.timeflow.app.data.AppUsage
 import com.timeflow.app.data.IconCache
 import com.timeflow.app.data.PeriodKind
 import com.timeflow.app.data.PeriodStats
+import com.timeflow.app.data.SettingsStore
 import com.timeflow.app.data.UsageRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,7 +74,9 @@ import kotlin.math.roundToInt
 @Composable
 fun rememberPeriod(kind: PeriodKind, offset: Int, tick: Int, access: Boolean): State<PeriodStats?> {
     val ctx = LocalContext.current.applicationContext
-    val raw by produceState<PeriodStats?>(null, kind, offset, tick, access) {
+    val hidden = rememberHidden()
+    val raw by produceState<PeriodStats?>(if (access) UsageRepo.peek(kind, offset) else null, kind, offset, tick, access, hidden) {
+        if (access) UsageRepo.peek(kind, offset)?.let { value = it }
         value = if (access) withContext(Dispatchers.Default) { UsageRepo.period(ctx, kind, offset) } else null
     }
     return rememberUpdatedState(raw?.takeIf { it.kind == kind && it.offset == offset })
@@ -72,6 +87,65 @@ fun openUsageAccess(ctx: Context) {
         .setData(Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { ctx.startActivity(i) }.onFailure {
         runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+@Composable
+fun rememberHidden(): Set<String> {
+    val ctx = LocalContext.current
+    val store = remember { SettingsStore.get(ctx) }
+    val hidden by store.hidden.collectAsState()
+    return hidden
+}
+
+/** Включить уведомления: на Android 13+ сначала спрашиваем разрешение. */
+@Composable
+fun rememberEnableAlerts(): () -> Unit {
+    val ctx = LocalContext.current
+    val store = remember { SettingsStore.get(ctx) }
+    fun enable() { store.setAlerts(true); Ticker.schedule(ctx) }
+    fun openNotificationSettings() {
+        Toast.makeText(ctx, "Разрешите уведомления для TimeFlow", Toast.LENGTH_LONG).show()
+        runCatching {
+            ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+        }
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        enable()
+        if (!granted) openNotificationSettings()
+    }
+    return {
+        when {
+            Alerts.allowed(ctx) -> enable()
+            Build.VERSION.SDK_INT >= 33 -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else -> { enable(); openNotificationSettings() }
+        }
+    }
+}
+
+fun openAppInfo(ctx: Context) {
+    runCatching {
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+}
+
+/** Android 13+ блокирует доступ приложениям, установленным из APK, пока это не разрешить вручную. */
+@Composable
+fun RestrictedHint() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val ctx = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Сначала сделайте это", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "1. Нажмите «О приложении» и включите «Разрешить запрещённые настройки» (иногда этот пункт спрятан в меню ⋮).\n" +
+                "2. Вернитесь сюда, нажмите «Выдать доступ» и включите TimeFlow.\n\n" +
+                "Пункта нет? Нажмите «Выдать доступ», один раз коснитесь серого переключателя и повторите шаг 1.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        TfButton("О приложении", { openAppInfo(ctx) }, tonal = true, icon = Icons.Rounded.Info)
     }
 }
 
@@ -179,13 +253,18 @@ fun SegmentedPills(options: List<String>, selected: Int, modifier: Modifier = Mo
     val shape = st.buttonShape
     BoxWithConstraints(modifier.fillMaxWidth().height(50.dp).clip(shape).background(cs.surfaceContainerHighest)) {
         val itemW = maxWidth / options.size
+        val measurer = rememberTextMeasurer()
+        val base = LocalTextStyle.current.copy(fontWeight = FontWeight.SemiBold)
+        val room = with(LocalDensity.current) { (itemW - 20.dp).toPx() }
+        val widest = options.maxOf { measurer.measure(it, base).size.width }
+        val textStyle = if (widest > room) base.copy(fontSize = base.fontSize * (room / widest), letterSpacing = 0.sp) else base
         val offset by animateDpAsState(itemW * selected, spring(dampingRatio = 0.75f, stiffness = 380f), label = "pill")
         Box(Modifier.offset(x = offset).width(itemW).fillMaxHeight().padding(4.dp).clip(shape).background(cs.primary))
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, t ->
                 val c by animateColorAsState(if (i == selected) cs.onPrimary else cs.onSurfaceVariant, tween(250), label = "pt")
                 Box(Modifier.weight(1f).fillMaxHeight().clip(shape).clickable { onSelect(i) }, contentAlignment = Alignment.Center) {
-                    Text(t, color = c, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(t, color = c, style = textStyle, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -294,6 +373,8 @@ fun NoAccessCard(openSettings: (() -> Unit)? = null) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(14.dp))
+        RestrictedHint()
+        if (Build.VERSION.SDK_INT >= 33) Spacer(Modifier.height(8.dp))
         TfButton("Выдать доступ", { openUsageAccess(ctx) })
     }
 }
@@ -337,7 +418,19 @@ fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled
 fun ColorSwatchRow(colors: List<Int>, selected: Int, withAuto: Boolean, enabled: Boolean = true, onPick: (Int) -> Unit) {
     val st = LocalTf.current
     val cs = MaterialTheme.colorScheme
-    val all = if (withAuto) listOf(0) + colors else colors
+    val ctx = LocalContext.current
+    val store = remember { SettingsStore.get(ctx) }
+    val custom by store.customColors.collectAsState()
+    var picking by remember { mutableStateOf(false) }
+    val base = (if (withAuto) listOf(0) + colors else colors) + custom.filter { it !in colors }
+    val all = if (selected != 0 && selected !in base) base + selected else base
+    if (picking) {
+        ColorPickerDialog(if (selected != 0) selected else cs.primary.toArgb(), onDismiss = { picking = false }) { c ->
+            picking = false
+            store.addCustomColor(c)
+            onPick(c)
+        }
+    }
     Row(
         Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -356,6 +449,12 @@ fun ColorSwatchRow(colors: List<Int>, selected: Int, withAuto: Boolean, enabled:
                 else if (isSel) Icon(Icons.Rounded.Check, null, Modifier.size(22.dp), tint = contrastOn(Color(c)))
             }
         }
+        Box(
+            Modifier.size(46.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+                .clip(st.iconShape).background(cs.primaryContainer)
+                .clickable(enabled = enabled) { picking = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Add, "Свой цвет", Modifier.size(22.dp), tint = cs.onPrimaryContainer) }
     }
 }
 

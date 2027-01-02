@@ -1,5 +1,6 @@
 package com.timeflow.app
 
+import androidx.activity.compose.BackHandler
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -63,7 +64,15 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         access = UsageRepo.hasAccess(this)
         tick++
-        if (access) thread { WidgetUpdater.updateAll(applicationContext) }
+        // с задержкой, чтобы сначала посчиталось то, что видно на экране
+        if (access) thread { Thread.sleep(1_500); WidgetUpdater.updateAll(applicationContext) }
+        Ticker.schedule(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // уходим на главный экран — виджеты должны сразу показать свежее время
+        if (access) thread { WidgetUpdater.updateAll(applicationContext); Alerts.check(applicationContext) }
     }
 }
 
@@ -80,6 +89,8 @@ fun TimeFlowApp(access: Boolean, tick: Int) {
         act.enableEdgeToEdge(bar, bar)
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var appsSort by remember { mutableIntStateOf(-1) } // сортировка, которую просит плитка на главной
+    BackHandler(enabled = tab != 0) { tab = 0 }
     val tabs = remember {
         listOf(
             Tab("Главная", Icons.Rounded.Home), Tab("Статистика", Icons.Rounded.BarChart),
@@ -131,9 +142,10 @@ fun TimeFlowApp(access: Boolean, tick: Int) {
                     ) { t ->
                         holder.SaveableStateProvider(t) {
                         when (t) {
-                            0 -> HomeScreen(access, tick, pad, openApps = { tab = 2 }, openStats = { tab = 1 })
+                            0 -> HomeScreen(access, tick, pad, openApps = { tab = 2 }, openStats = { tab = 1 },
+                                openToday = { appsSort = it; tab = 2 })
                             1 -> StatsScreen(access, tick, pad)
-                            2 -> AppsScreen(access, tick, pad)
+                            2 -> AppsScreen(access, tick, pad, appsSort) { appsSort = -1 }
                             3 -> AppearanceScreen(pad)
                             else -> SettingsScreen(access, pad)
                         }

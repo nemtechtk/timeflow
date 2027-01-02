@@ -44,7 +44,7 @@ fun StatsScreen(access: Boolean, tick: Int, pad: PaddingValues) {
     val kind = PeriodKind.entries[kindIdx]
     val cur by rememberPeriod(kind, offset, tick, access)
     val prev by rememberPeriod(kind, offset + 1, tick, access)
-    val ySoFar by produceState(-1L, tick, access) {
+    val ySoFar by produceState(if (access) UsageRepo.lastYesterdaySoFar else -1L, tick, access, rememberHidden()) {
         value = if (access) withContext(Dispatchers.Default) { UsageRepo.yesterdaySoFarMs(ctx) } else -1L
     }
     val goalMs = st.settings.dailyGoalMin * 60_000L
@@ -60,7 +60,8 @@ fun StatsScreen(access: Boolean, tick: Int, pad: PaddingValues) {
 
         // Навигация по периодам
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton({ offset += 1 }, shape = st.buttonShape) { Icon(Icons.Rounded.ChevronLeft, "Назад") }
+            FilledTonalIconButton({ offset += 1 }, shape = st.buttonShape,
+                enabled = p != null && (p.totalMs > 0 || p.firstDay > UsageRepo.earliestDay())) { Icon(Icons.Rounded.ChevronLeft, "Назад") }
             Text(periodTitle(c), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
             FilledTonalIconButton({ offset -= 1 }, enabled = offset > 0, shape = st.buttonShape) { Icon(Icons.Rounded.ChevronRight, "Вперёд") }
         }
@@ -136,7 +137,7 @@ fun StatsScreen(access: Boolean, tick: Int, pad: PaddingValues) {
                     Spacer(Modifier.height(10.dp))
                     if (kind == PeriodKind.DAY) PeakHours(c)
                     else {
-                        if (kind == PeriodKind.MONTH) { HeatCalendar(c); Spacer(Modifier.height(14.dp)) }
+                        if (kind == PeriodKind.MONTH) { HeatCalendar(c) { ds -> kindIdx = 0; offset = daysAgo(ds) }; Spacer(Modifier.height(14.dp)) }
                         DayList(c) { ds ->
                             kindIdx = 0; offset = daysAgo(ds)
                         }
@@ -151,16 +152,16 @@ fun StatsScreen(access: Boolean, tick: Int, pad: PaddingValues) {
 private fun DistributionBlock(c: PeriodStats) {
     val cs = MaterialTheme.colorScheme
     if (c.apps.isEmpty()) { Text("Нет данных", color = cs.onSurfaceVariant); return }
-    val palette = listOf(cs.primary, cs.tertiary, cs.secondary, cs.inversePrimary, cs.outline)
+    val palette = donutColors(cs)
     val top = c.apps.take(5)
     val others = c.totalMs - top.sumOf { it.timeMs }
     val parts = top.mapIndexed { i, a -> a.timeMs.toFloat() to palette[i] } +
-        (if (others > 0) listOf(others.toFloat() to cs.surfaceContainerHighest) else emptyList())
+        (if (others > 0) listOf(others.toFloat() to palette[5]) else emptyList())
     Row(verticalAlignment = Alignment.CenterVertically) {
         DonutChart(parts, chartSize = 150.dp, stroke = 22.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${c.apps.size}", style = MaterialTheme.typography.headlineSmall)
-                Text("приложений", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Text(plural(c.apps.size, "приложение", "приложения", "приложений"), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
         }
         Spacer(Modifier.width(16.dp))
@@ -175,7 +176,7 @@ private fun DistributionBlock(c: PeriodStats) {
                 }
             }
             if (others > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(cs.surfaceContainerHighest))
+                Box(Modifier.size(12.dp).clip(CircleShape).background(palette[5]))
                 Spacer(Modifier.width(8.dp))
                 Text("Другие", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Text("${(others * 100f / max(c.totalMs, 1L)).toInt()}%", style = MaterialTheme.typography.labelLarge)
@@ -273,7 +274,7 @@ private fun PeakHours(c: PeriodStats) {
 }
 
 @Composable
-private fun HeatCalendar(c: PeriodStats) {
+private fun HeatCalendar(c: PeriodStats, onOpenDay: (Long) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val st = LocalTf.current
     val mx = max(c.days.maxOfOrNull { it.total } ?: 1L, 1L).toFloat()
@@ -296,6 +297,7 @@ private fun HeatCalendar(c: PeriodStats) {
                         val k = d.total / mx
                         Box(
                             Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenDay(d.start) }
                                 .background(if (d.total == 0L) cs.surfaceContainerHighest else cs.primary.copy(alpha = 0.18f + 0.82f * k)),
                             contentAlignment = Alignment.Center,
                         ) {

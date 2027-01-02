@@ -1,5 +1,6 @@
 package com.timeflow.app.data
 
+import java.time.LocalDate
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -24,6 +25,8 @@ class DayAgg(val start: Long) {
     val time = HashMap<String, Long>()
     val launches = HashMap<String, Int>()
     val hourly = LongArray(24)
+    /** Почасовое время по приложениям — чтобы скрытые убирались и с графика по часам. */
+    val appHourly = HashMap<String, LongArray>()
     var unlockEvents = 0
     var screenOnEvents = 0
     /** true — данные взяты из суточных агрегатов системы (события уже удалены), без почасовой разбивки и запусков */
@@ -32,6 +35,20 @@ class DayAgg(val start: Long) {
     val total: Long get() = time.values.sum()
     val launchCount: Int get() = launches.values.sum()
     val unlocks: Int get() = if (unlockEvents > 0) unlockEvents else screenOnEvents
+
+    /** Копия без скрытых приложений. */
+    fun without(hidden: Set<String>): DayAgg {
+        if (hidden.none { it in time || it in launches }) return this
+        val d = DayAgg(start)
+        time.forEach { (p, v) -> if (p !in hidden) d.time[p] = v }
+        launches.forEach { (p, v) -> if (p !in hidden) d.launches[p] = v }
+        appHourly.forEach { (p, v) -> if (p !in hidden) d.appHourly[p] = v }
+        for (i in 0..23) d.hourly[i] = (hourly[i] - hidden.sumOf { appHourly[it]?.get(i) ?: 0L }).coerceAtLeast(0L)
+        d.unlockEvents = unlockEvents
+        d.screenOnEvents = screenOnEvents
+        d.approx = approx
+        return d
+    }
 }
 
 data class AppUsage(val pkg: String, val label: String, val timeMs: Long, val launches: Int)
@@ -55,6 +72,15 @@ object UsageRepo {
     @Volatile private var homes: Set<String>? = null
     private var todayCache: DayAgg? = null
     private var todayAt = 0L
+    private val periods = ConcurrentHashMap<String, PeriodStats>()
+    @Volatile var lastYesterdaySoFar = -1L
+        private set
+
+    /** Последний посчитанный результат (если он за те же даты) — чтобы вкладки не мигали загрузкой. */
+    fun peek(kind: PeriodKind, offset: Int): PeriodStats? {
+        val last = addDays(dayStart(System.currentTimeMillis()), -offset * kind.days)
+        return periods["$kind:$offset"]?.takeIf { it.lastDay == last }
+    }
 
     fun dayStart(ms: Long): Long =
         Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
@@ -62,6 +88,36 @@ object UsageRepo {
     fun addDays(ds: Long, n: Int): Long =
         Instant.ofEpochMilli(ds).atZone(zone).toLocalDate().plusDays(n.toLong())
             .atStartOfDay(zone).toInstant().toEpochMilli()
+
+    // ---------- История ----------
+    private var loaded = false
+    private var dirty = false
+
+    private fun epochDay(ds: Long) = Instant.ofEpochMilli(ds).atZone(zone).toLocalDate().toEpochDay()
+
+    @Synchronized
+    private fun ensureLoaded(ctx: Context) {
+        if (loaded) return
+        History.load(ctx) { LocalDate.ofEpochDay(it).atStartOfDay(zone).toInstant().toEpochMilli() }
+            .forEach { cache[it.start] = it }
+        loaded = true
+    }
+
+    /** Дозаписывает последние дни, пока система их не удалила (вызывается из фона). */
+    fun sync(ctx: Context) {
+        val today = dayStart(System.currentTimeMillis())
+        days(ctx, addDays(today, -7), 7)
+    }
+
+    /** Самый ранний день, по которому есть данные. */
+    fun earliestDay(): Long =
+        cache.values.filter { it.time.isNotEmpty() }.minOfOrNull { it.start } ?: dayStart(System.currentTimeMillis())
+
+    /** Сбросить готовые результаты (после скрытия или возврата приложения). */
+    fun invalidate() {
+        periods.clear()
+        lastYesterdaySoFar = -1L
+    }
 
     // ---------- Доступ ----------
     fun hasAccess(ctx: Context): Boolean {
@@ -99,6 +155,7 @@ object UsageRepo {
     /** Дни [first, first + count) — завершённые дни кэшируются, сегодняшний считается заново. */
     @Synchronized
     fun days(ctx: Context, first: Long, count: Int): List<DayAgg> {
+        ensureLoaded(ctx)
         val now = System.currentTimeMillis()
         val today = dayStart(now)
         val starts = (0 until count).map { addDays(first, it) }
@@ -117,7 +174,10 @@ object UsageRepo {
                 }
             }
         }
-        return starts.map { s -> fresh[s] ?: cache[s] ?: DayAgg(s) }
+        if (dirty) { History.save(ctx, cache.values, ::epochDay); dirty = false }
+        val hidden = SettingsStore.get(ctx).hidden.value
+        // для прошедших дней сохранённая запись надёжнее пересчёта
+        return starts.map { s -> ((if (s < today) cache[s] else null) ?: fresh[s] ?: DayAgg(s)).without(hidden) }
     }
 
     private fun addSession(aggs: Map<Long, DayAgg>, pkg: String, s: Long, e: Long) {
@@ -129,11 +189,13 @@ object UsageRepo {
             val agg = aggs[ds]
             if (agg != null) {
                 agg.time[pkg] = (agg.time[pkg] ?: 0L) + (segEnd - cur)
+                val own = agg.appHourly.getOrPut(pkg) { LongArray(24) }
                 var t = cur
                 while (t < segEnd) {
                     val h = ((t - ds) / 3_600_000L).toInt().coerceIn(0, 23)
                     val hEnd = if (h == 23) segEnd else min(segEnd, ds + (h + 1) * 3_600_000L)
                     agg.hourly[h] += hEnd - t
+                    own[h] += hEnd - t
                     t = hEnd
                 }
             }
@@ -212,7 +274,14 @@ object UsageRepo {
                 }
             }
         }
-        aggs.values.filter { it.start < today }.forEach { cache[it.start] = it }
+        aggs.values.filter { it.start < today }.forEach { a ->
+            val old = cache[a.start]
+            // не заменяем полную запись более бедной
+            if (old == null || (a.total > old.total && !(a.approx && !old.approx))) {
+                cache[a.start] = a
+                if (a.total > 0) dirty = true
+            }
+        }
         return aggs
     }
 
@@ -231,7 +300,7 @@ object UsageRepo {
         val apps = tm.filter { it.value >= 1000L }
             .map { (p, v) -> AppUsage(p, label(ctx, p), v, lc[p] ?: 0) }
             .sortedByDescending { it.timeMs }
-        return PeriodStats(kind, offset, days, apps)
+        return PeriodStats(kind, offset, days, apps).also { periods["$kind:$offset"] = it }
     }
 
     /** Время за вчера к текущему моменту суток (для честного сравнения с «сегодня»). -1 — данных нет. */
@@ -245,6 +314,7 @@ object UsageRepo {
         var s = 0L
         for (i in 0 until h) s += y.hourly[i]
         s += (y.hourly[h] * (frac - h)).toLong()
+        lastYesterdaySoFar = s
         return s
     }
 

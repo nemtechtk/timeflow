@@ -22,6 +22,7 @@ import com.timeflow.app.data.SettingsStore
 import com.timeflow.app.ui.Polys
 import com.timeflow.app.ui.ShapeSpec
 import com.timeflow.app.ui.buildScheme
+import com.timeflow.app.ui.plural
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
@@ -297,10 +298,10 @@ object WidgetRenderer {
         if (!compact) {
             var x = pad
             val y = h - pad - 22
-            x += chip(c, "${d.launches} запусков", x, y, p) + 6
+            x += chip(c, "${d.launches} ${plural(d.launches, "запуск", "запуска", "запусков")}", x, y, p) + 6
             chip(c, "${d.unlocks} разблок.", x, y, p)
         } else {
-            c.drawText("${d.launches} запусков · ${d.unlocks} разблок.", pad, h - pad + 1, paint(p.text2, 11f))
+            c.drawText("${d.launches} ${plural(d.launches, "запуск", "запуска", "запусков")} · ${d.unlocks} разблок.", pad, h - pad + 1, paint(p.text2, 11f))
         }
     }
 

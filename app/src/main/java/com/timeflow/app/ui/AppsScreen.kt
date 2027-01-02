@@ -1,5 +1,12 @@
 package com.timeflow.app.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import kotlin.concurrent.thread
+import com.timeflow.app.widget.WidgetUpdater
+import com.timeflow.app.data.SettingsStore
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -33,13 +40,16 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppsScreen(access: Boolean, tick: Int, pad: PaddingValues) {
+fun AppsScreen(access: Boolean, tick: Int, pad: PaddingValues, requestSort: Int = -1, onSortUsed: () -> Unit = {}) {
     val st = LocalTf.current
     val cs = MaterialTheme.colorScheme
     var kindIdx by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<AppUsage?>(null) }
+    LaunchedEffect(requestSort) {
+        if (requestSort >= 0) { kindIdx = 0; sort = requestSort; query = ""; onSortUsed() }
+    }
     val kind = PeriodKind.entries[kindIdx]
     val period by rememberPeriod(kind, 0, tick, access)
 
@@ -100,13 +110,14 @@ fun AppsScreen(access: Boolean, tick: Int, pad: PaddingValues) {
 
     selected?.let { app ->
         ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            AppDetail(app)
+            AppDetail(app) { selected = null }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AppDetail(app: AppUsage) {
+private fun AppDetail(app: AppUsage, onHidden: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val data by produceState<Triple<List<Pair<Long, Long>>, Int, Int>?>(null, app.pkg) {
@@ -147,6 +158,33 @@ private fun AppDetail(app: AppUsage) {
                 height = 150.dp, highlight = d.first.lastIndex, labelEvery = 2,
             )
         }
+        val store = remember { SettingsStore.get(ctx) }
+        val limits by store.limits.collectAsState()
+        val alerts by store.alerts.collectAsState()
+        val enableAlerts = rememberEnableAlerts()
+        val limit = limits[app.pkg] ?: 0
+        Text("Лимит в день", style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Нет", 15 to "15 мин", 30 to "30 мин", 60 to "1 ч", 120 to "2 ч", 180 to "3 ч").forEach { (m, t) ->
+                FilterChip(limit == m, {
+                    store.setLimit(app.pkg, m)
+                    if (m > 0) enableAlerts()
+                }, { Text(t) }, shape = LocalTf.current.buttonShape)
+            }
+        }
+        if (limit > 0) Text(
+            if (alerts) "Придёт уведомление. Приложение не блокируется." else "Уведомления выключены — включите их в настройках.",
+            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+        )
+        TfButton("Скрыть из статистики", {
+            store.setHidden(app.pkg, true)
+            store.setLimit(app.pkg, 0)
+            UsageRepo.invalidate()
+            val appContext = ctx.applicationContext
+            thread { WidgetUpdater.updateAll(appContext) }
+            Toast.makeText(ctx, "Вернуть можно в настройках", Toast.LENGTH_SHORT).show()
+            onHidden()
+        }, Modifier.fillMaxWidth(), tonal = true)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val launch = ctx.packageManager.getLaunchIntentForPackage(app.pkg)
             if (launch != null) TfButton("Открыть", { ctx.startActivity(launch) }, Modifier.weight(1f), Icons.Rounded.PlayArrow)

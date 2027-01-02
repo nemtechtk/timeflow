@@ -1,5 +1,10 @@
 package com.timeflow.app.ui
 
+import com.timeflow.app.data.UsageRepo
+import com.timeflow.app.Ticker
+import com.timeflow.app.Alerts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.widget.Toast
@@ -44,6 +49,7 @@ fun SettingsScreen(access: Boolean, pad: PaddingValues) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            if (!access) { RestrictedHint(); Spacer(Modifier.height(8.dp)) }
             TfButton(if (access) "Управление доступом" else "Выдать доступ", { openUsageAccess(ctx) }, tonal = access)
         }
 
@@ -59,6 +65,36 @@ fun SettingsScreen(access: Boolean, pad: PaddingValues) {
             }
             Text("Цель используется в кольце на главной, на графиках и в виджетах.",
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+
+        TfCard(Modifier.fillMaxWidth().appear(2)) {
+            val alerts by store.alerts.collectAsState()
+            val enableAlerts = rememberEnableAlerts()
+            SwitchRow("Уведомления", "О превышении дневной цели и лимитов приложений", alerts) { on ->
+                if (on) enableAlerts() else { store.setAlerts(false); Ticker.schedule(ctx) }
+            }
+            if (alerts && !Alerts.allowed(ctx)) Text("Уведомления запрещены в настройках телефона.",
+                style = MaterialTheme.typography.bodySmall, color = cs.error)
+            Text("Проверка раз в несколько минут. Лимит приложения задаётся во вкладке «Приложения».",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+
+        val hidden = rememberHidden()
+        if (hidden.isNotEmpty()) TfCard(Modifier.fillMaxWidth()) {
+            Text("Скрытые приложения", style = MaterialTheme.typography.titleMedium)
+            hidden.sorted().forEach { pkg ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(pkg, 36.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(UsageRepo.label(ctx, pkg), Modifier.weight(1f), maxLines = 1)
+                    TfButton("Вернуть", {
+                        store.setHidden(pkg, false)
+                        UsageRepo.invalidate()
+                        val appContext = ctx.applicationContext
+                        thread { WidgetUpdater.updateAll(appContext) }
+                    }, tonal = true)
+                }
+            }
         }
 
         TfCard(Modifier.fillMaxWidth().appear(2)) {
@@ -96,10 +132,10 @@ fun SettingsScreen(access: Boolean, pad: PaddingValues) {
         TfCard(Modifier.fillMaxWidth().appear(3)) {
             Text("О приложении", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Text("TimeFlow 1.1", style = MaterialTheme.typography.bodyMedium)
+            Text("TimeFlow 1.2", style = MaterialTheme.typography.bodyMedium)
             Text(
                 "Статистика берётся из системного UsageStats API и обрабатывается только на устройстве. " +
-                    "Приложение не требует интернета и ничего не отправляет.",
+                    "Приложение не требует интернета и ничего не отправляет. История по дням сохраняется на телефоне.",
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
             )
         }

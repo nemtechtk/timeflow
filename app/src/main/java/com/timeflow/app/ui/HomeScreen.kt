@@ -1,12 +1,5 @@
 package com.timeflow.app.ui
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
@@ -37,14 +30,14 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HomeScreen(access: Boolean, tick: Int, pad: PaddingValues, openApps: () -> Unit, openStats: () -> Unit) {
+fun HomeScreen(access: Boolean, tick: Int, pad: PaddingValues, openApps: () -> Unit, openStats: () -> Unit, openToday: (Int) -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val st = LocalTf.current
     val cs = MaterialTheme.colorScheme
     val today by rememberPeriod(PeriodKind.DAY, 0, tick, access)
     val week by rememberPeriod(PeriodKind.WEEK, 0, tick, access)
     val prevWeek by rememberPeriod(PeriodKind.WEEK, 1, tick, access)
-    val ySoFar by produceState(-1L, tick, access) {
+    val ySoFar by produceState(if (access) UsageRepo.lastYesterdaySoFar else -1L, tick, access, rememberHidden()) {
         value = if (access) withContext(Dispatchers.Default) { UsageRepo.yesterdaySoFarMs(ctx) } else -1L
     }
     val goalMs = st.settings.dailyGoalMin * 60_000L
@@ -59,12 +52,11 @@ fun HomeScreen(access: Boolean, tick: Int, pad: PaddingValues, openApps: () -> U
                     style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
                 Text("TimeFlow", style = MaterialTheme.typography.headlineLarge)
             }
-            val spin = rememberInfiniteTransition(label = "spin")
-            val deg = spin.animateFloat(0f, 360f, infiniteRepeatable(tween((24000 / st.speed).toInt(), easing = LinearEasing), RepeatMode.Restart), label = "d")
+            val deg = rememberLoop(24_000) // стоит на месте, если анимации выключены
             Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.fillMaxSize()
-                        .graphicsLayer { rotationZ = if (st.animations) deg.value else 0f }
+                        .graphicsLayer { rotationZ = deg.value * 360f }
                         .clip(st.iconShape).background(cs.primaryContainer)
                 )
                 Icon(Icons.Rounded.Timer, null, Modifier.size(24.dp), tint = cs.onPrimaryContainer)
@@ -114,12 +106,13 @@ fun HomeScreen(access: Boolean, tick: Int, pad: PaddingValues, openApps: () -> U
                 cardShapeOf(CardShapeStyle.ASYMMETRIC, r), cardShapeOf(CardShapeStyle.LEAF, r), cardShapeOf(CardShapeStyle.ASYMMETRIC, r),
             )
             val tiles = listOf(
-                Triple(Icons.Rounded.RocketLaunch, "${t.launches}", "запусков"),
-                Triple(Icons.Rounded.LockOpen, "${t.unlocks}", "разблокировок"),
-                Triple(Icons.Rounded.Apps, "${t.apps.size}", "приложений"),
+                Triple(Icons.Rounded.RocketLaunch, "${t.launches}", plural(t.launches, "запуск", "запуска", "запусков")),
+                Triple(Icons.Rounded.LockOpen, "${t.unlocks}", plural(t.unlocks, "разблокировка", "разблокировки", "разблокировок")),
+                Triple(Icons.Rounded.Apps, "${t.apps.size}", plural(t.apps.size, "приложение", "приложения", "приложений")),
             )
             tiles.forEachIndexed { i, (icon, v, label) ->
-                TfCard(Modifier.weight(1f), shape = shapes[i], padding = 14.dp) {
+                val open: () -> Unit = { when (i) { 0 -> openToday(1); 1 -> openStats(); else -> openToday(0) } }
+                TfCard(Modifier.weight(1f), shape = shapes[i], padding = 14.dp, onClick = open) {
                     IconBadge(icon, size = 36.dp)
                     Spacer(Modifier.height(10.dp))
                     Text(v, style = MaterialTheme.typography.headlineSmall, maxLines = 1)

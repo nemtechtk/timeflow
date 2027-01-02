@@ -1,5 +1,8 @@
 package com.timeflow.app.widget
 
+import com.timeflow.app.data.UsageRepo
+import com.timeflow.app.Ticker
+import com.timeflow.app.Alerts
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -50,7 +53,10 @@ class ChartWidget : BaseWidget(WidgetKind.CHART)
 
 class WidgetWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
+        runCatching { UsageRepo.sync(applicationContext) }
         WidgetUpdater.updateAll(applicationContext)
+        runCatching { Alerts.check(applicationContext) }
+        Ticker.schedule(applicationContext)
         return Result.success()
     }
 }

@@ -103,6 +103,51 @@ class SettingsStore private constructor(private val sp: SharedPreferences) {
     private val _state = MutableStateFlow(readSettings(sp))
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
+    /** Свои цвета пользователя (последние 8), не сбрасываются вместе с оформлением. */
+    private val _custom = MutableStateFlow(
+        sp.getString("customColors", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+    )
+    val customColors: StateFlow<List<Int>> = _custom.asStateFlow()
+
+    fun addCustomColor(c: Int) {
+        val n = (_custom.value.filter { it != c } + c).takeLast(8)
+        _custom.value = n
+        sp.edit().putString("customColors", n.joinToString(",")).apply()
+    }
+
+    /** Приложения, убранные из статистики. */
+    private val _hidden = MutableStateFlow(sp.getStringSet("hidden", emptySet()).orEmpty().toSet())
+    val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
+
+    fun setHidden(pkg: String, hide: Boolean) {
+        val n = if (hide) _hidden.value + pkg else _hidden.value - pkg
+        _hidden.value = n
+        sp.edit().putStringSet("hidden", n).apply()
+    }
+
+    /** Лимиты приложений: пакет → минуты в день. */
+    private val _limits = MutableStateFlow(
+        sp.getString("limits", "").orEmpty().split(';').mapNotNull { e ->
+            val p = e.split('=')
+            p.getOrNull(1)?.toIntOrNull()?.let { p[0] to it }
+        }.toMap()
+    )
+    val limits: StateFlow<Map<String, Int>> = _limits.asStateFlow()
+
+    fun setLimit(pkg: String, minutes: Int) {
+        val n = if (minutes > 0) _limits.value + (pkg to minutes) else _limits.value - pkg
+        _limits.value = n
+        sp.edit().putString("limits", n.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+    }
+
+    private val _alerts = MutableStateFlow(sp.getBoolean("alerts", false))
+    val alerts: StateFlow<Boolean> = _alerts.asStateFlow()
+
+    fun setAlerts(on: Boolean) {
+        _alerts.value = on
+        sp.edit().putBoolean("alerts", on).apply()
+    }
+
     fun update(f: (AppSettings) -> AppSettings) {
         val n = f(_state.value)
         _state.value = n

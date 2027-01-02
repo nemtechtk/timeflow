@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.timeflow.app.data.BgEffect
 import kotlin.math.PI
@@ -79,7 +80,8 @@ fun BackgroundEffect(effect: BgEffect, modifier: Modifier = Modifier) {
         val r = Random(5)
         List(16) { Bubble(r.nextFloat(), r.nextFloat(), 8f + r.nextFloat() * 34f, 1 + r.nextInt(2), r.nextFloat() * 6.28f) }
     }
-    Canvas(modifier) {
+    // Свой слой: каждый кадр перерисовывается только фон, а не весь экран
+    Canvas(modifier.graphicsLayer()) {
         val time = t.value
         val tau = (2 * PI).toFloat()
         val w = size.width

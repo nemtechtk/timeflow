@@ -1,8 +1,10 @@
 package com.timeflow.app.ui
 
+import androidx.compose.runtime.mutableStateOf
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
@@ -14,6 +16,10 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,27 +121,33 @@ private fun ColumnScope.Controls(store: SettingsStore) {
     val api31 = Build.VERSION.SDK_INT >= 31
     val dyn = s.dynamicColor && api31
     fun upd(f: (AppSettings) -> AppSettings) = store.update(f)
+    var page by rememberSaveable { mutableIntStateOf(0) }
 
-    Section("Тема") {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Тема", "Цвет", "Фон", "Формы", "Анимации").forEachIndexed { i, t ->
+            FilterChip(page == i, { page = i }, { Text(t) }, shape = st.buttonShape)
+        }
+    }
+
+    if (page == 0) Section("Тема") {
         if (s.backgroundColor != 0) Text("Выбран свой цвет фона: светлая или тёмная тема подбирается по нему.",
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         SegmentedPills(ThemeMode.entries.map { it.title }, s.themeMode.ordinal) { i -> upd { it.copy(themeMode = ThemeMode.entries[i]) } }
         Spacer(Modifier.height(8.dp))
         SwitchRow("Динамические цвета", if (api31) "Палитра из обоев (Material You)" else "Доступно на Android 12 и новее",
-            s.dynamicColor && api31, api31) { v -> upd { it.copy(dynamicColor = v) } }
+            s.dynamicColor && api31, api31) { v ->
+            // свой цвет фона и карточек перекрывал бы обои — сбрасываем его
+            upd { if (v) it.copy(dynamicColor = true, backgroundColor = 0, cardColor = 0) else it.copy(dynamicColor = false) }
+        }
         SwitchRow("AMOLED-чёрный", "Для тёмной темы", s.amoled) { v -> upd { it.copy(amoled = v) } }
     }
 
-    Section("Цвет и палитра") {
+    if (page == 1) Section("Цвет и палитра") {
         if (dyn) Text("Включены динамические цвета — выключите их, чтобы выбрать свой цвет.",
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         ColorSwatchRow(SeedColors, s.seedColor, withAuto = false, enabled = !dyn) { c -> upd { it.copy(seedColor = c) } }
-        val hsv = remember(s.seedColor) { FloatArray(3).also { android.graphics.Color.colorToHSV(s.seedColor, it) } }
-        fun setHsv(h: Float = hsv[0], sa: Float = hsv[1], v: Float = hsv[2]) =
-            upd { it.copy(seedColor = android.graphics.Color.HSVToColor(floatArrayOf(h, sa, v))) }
-        LabeledSlider("Оттенок", hsv[0], 0f..360f, "${hsv[0].roundToInt()}°", enabled = !dyn) { setHsv(h = it) }
-        LabeledSlider("Насыщенность", hsv[1], 0f..1f, "${(hsv[1] * 100).roundToInt()}%", enabled = !dyn) { setHsv(sa = it) }
-        LabeledSlider("Яркость", hsv[2], 0.2f..1f, "${(hsv[2] * 100).roundToInt()}%", enabled = !dyn) { setHsv(v = it) }
+        Text("Кнопка «+» — любой свой цвет или HEX-код.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
         Text("Стиль палитры", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaletteKind.entries.forEach { p ->
@@ -144,7 +156,7 @@ private fun ColumnScope.Controls(store: SettingsStore) {
         }
     }
 
-    Section("Фон и карточки") {
+    if (page == 2) Section("Фон и карточки") {
         Text("Цвет фона", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
         ColorSwatchRow(BgColors, s.backgroundColor, withAuto = true) { c -> upd { it.copy(backgroundColor = c) } }
         Spacer(Modifier.height(6.dp))
@@ -154,7 +166,7 @@ private fun ColumnScope.Controls(store: SettingsStore) {
         LabeledSlider("Прозрачность карточек", s.cardAlpha, 0.2f..1f, "${(s.cardAlpha * 100).roundToInt()}%") { v -> upd { it.copy(cardAlpha = v) } }
     }
 
-    Section("Фоновые эффекты") {
+    if (page == 2) Section("Фоновые эффекты") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BgEffect.entries.forEach { e ->
                 FilterChip(s.effect == e, { upd { it.copy(effect = e) } }, { Text(e.title) }, shape = st.buttonShape)
@@ -162,7 +174,7 @@ private fun ColumnScope.Controls(store: SettingsStore) {
         }
     }
 
-    Section("Формы") {
+    if (page == 3) Section("Формы") {
         Text("Карточки", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardShapeStyle.entries.forEach { c ->
@@ -191,11 +203,19 @@ private fun ColumnScope.Controls(store: SettingsStore) {
         }
     }
 
-    Section("Скругления и анимации") {
+    if (page == 4) Section("Скругления и анимации") {
         LabeledSlider("Радиус скругления", s.cornerRadius, 0f..48f, "${s.cornerRadius.roundToInt()} dp") { v -> upd { it.copy(cornerRadius = v) } }
         SwitchRow("Анимации", "Переходы, волны и фоновые эффекты", s.animations) { v -> upd { it.copy(animations = v) } }
         LabeledSlider("Скорость анимаций", s.animSpeed, 0.5f..2f, "×${"%.1f".format(s.animSpeed)}", enabled = s.animations) { v -> upd { it.copy(animSpeed = v) } }
     }
 
-    TfButton("Сбросить оформление", { store.resetAppearance() }, icon = Icons.Rounded.Restore, tonal = true, modifier = Modifier.fillMaxWidth())
+    var confirmReset by remember { mutableStateOf(false) }
+    if (confirmReset) AlertDialog(
+        onDismissRequest = { confirmReset = false },
+        title = { Text("Сбросить оформление?") },
+        text = { Text("Цвета, формы и анимации вернутся к стандартным.") },
+        confirmButton = { TfButton("Сбросить", { confirmReset = false; store.resetAppearance() }) },
+        dismissButton = { TfButton("Отмена", { confirmReset = false }, tonal = true) },
+    )
+    TfButton("Сбросить оформление", { confirmReset = true }, icon = Icons.Rounded.Restore, tonal = true, modifier = Modifier.fillMaxWidth())
 }

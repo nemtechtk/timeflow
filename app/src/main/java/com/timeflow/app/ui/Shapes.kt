@@ -48,7 +48,7 @@ object Polys {
     }
 }
 
-class PolygonShape(private val polygon: RoundedPolygon) : Shape {
+data class PolygonShape(private val polygon: RoundedPolygon) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val p = Path()
         var first = true
@@ -66,7 +66,7 @@ class PolygonShape(private val polygon: RoundedPolygon) : Shape {
 }
 
 /** Суперэллипс: n = 2 — эллипс, 4 — «squircle», больше — квадратнее. */
-class SquircleShape(private val n: Float = 4f) : Shape {
+data class SquircleShape(private val n: Float = 4f) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val p = Path()
         val a = size.width / 2f

@@ -1,7 +1,11 @@
 package com.timeflow.app.ui
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,6 +18,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -26,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.timeflow.app.data.AppSettings
+import com.timeflow.app.data.PaletteKind
 import com.timeflow.app.data.SettingsStore
 import com.timeflow.app.data.ThemeMode
 
@@ -47,10 +55,28 @@ val LocalTf = compositionLocalOf<TfStyle> { error("TfStyle не предоста
 
 fun contrastOn(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1C1B1F) else Color(0xFFE6E1E5)
 
+/** Цвет обоев, если системная палитра с ними явно не совпадает; иначе null. */
+@RequiresApi(31)
+private fun wallpaperSeedIfIgnored(ctx: Context): Int? {
+    return runCatching {
+        val wc = WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) ?: return@runCatching null
+        fun hsv(c: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }
+        val colorful = listOfNotNull(wc.primaryColor, wc.secondaryColor, wc.tertiaryColor)
+            .map { it.toArgb() }.filter { val h = hsv(it); h[1] > 0.25f && h[2] > 0.25f }
+        val system = hsv(ctx.getColor(android.R.color.system_accent1_500))
+        if (colorful.isEmpty() || system[1] < 0.15f) return@runCatching null
+        val matches = colorful.any { val d = kotlin.math.abs(hsv(it)[0] - system[0]); minOf(d, 360f - d) <= 60f }
+        if (matches) null else colorful.first()
+    }.getOrNull()
+}
+
 /** Единая сборка цветовой схемы — используется и приложением, и виджетами. */
 fun buildScheme(ctx: Context, s: AppSettings, dark: Boolean): ColorScheme {
     var cs = if (s.dynamicColor && Build.VERSION.SDK_INT >= 31) {
-        if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        // Некоторые прошивки не перекрашивают системную палитру под обои — тогда берём цвет обоев сами
+        val own = wallpaperSeedIfIgnored(ctx)
+        if (own != null) schemeFromSeed(own, dark, PaletteKind.TONAL_SPOT)
+        else if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
     } else schemeFromSeed(s.seedColor, dark, s.palette)
     if (dark && s.amoled) {
         cs = cs.copy(
@@ -70,8 +96,9 @@ fun buildScheme(ctx: Context, s: AppSettings, dark: Boolean): ColorScheme {
 @Composable
 private fun ColorScheme.animated(): ColorScheme {
     val spec = tween<Color>(450)
-    @Composable fun a(c: Color) = animateColorAsState(c, spec, label = "scheme").value
-    return copy(
+    val now = ArrayList<Color>(32)
+    @Composable fun a(c: Color) = animateColorAsState(c, spec, label = "scheme").value.also { now.add(it) }
+    val next = copy(
         primary = a(primary), onPrimary = a(onPrimary),
         primaryContainer = a(primaryContainer), onPrimaryContainer = a(onPrimaryContainer),
         secondary = a(secondary), onSecondary = a(onSecondary),
@@ -88,6 +115,8 @@ private fun ColorScheme.animated(): ColorScheme {
         error = a(error), errorContainer = a(errorContainer),
         onErrorContainer = a(onErrorContainer),
     )
+    // Новый объект схемы только когда цвета реально изменились, иначе перерисовывается всё приложение
+    return remember(this, now) { next }
 }
 
 private val TfTypography = Typography().let {
@@ -116,7 +145,17 @@ fun TimeFlowTheme(s: AppSettings, content: @Composable () -> Unit) {
     val sysDark = isSystemInDarkTheme()
     val dark = if (s.backgroundColor != 0) Color(s.backgroundColor).luminance() < 0.4f
     else when (s.themeMode) { ThemeMode.SYSTEM -> sysDark; ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
-    val target = remember(s.dynamicColor, s.seedColor, s.palette, s.amoled, s.backgroundColor, dark) {
+    // Обои поменяли, пока приложение открыто или в фоне — пересобираем палитру
+    var wallpaper by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val wm = WallpaperManager.getInstance(ctx.applicationContext)
+        val listener = if (Build.VERSION.SDK_INT >= 27) {
+            WallpaperManager.OnColorsChangedListener { _, _ -> wallpaper++ }
+                .also { wm.addOnColorsChangedListener(it, Handler(Looper.getMainLooper())) }
+        } else null
+        onDispose { if (Build.VERSION.SDK_INT >= 27 && listener != null) wm.removeOnColorsChangedListener(listener) }
+    }
+    val target = remember(s.dynamicColor, s.seedColor, s.palette, s.amoled, s.backgroundColor, dark, wallpaper) {
         buildScheme(ctx, s, dark)
     }
     val scheme = target.animated()
@@ -136,10 +175,12 @@ fun TimeFlowTheme(s: AppSettings, content: @Composable () -> Unit) {
         MaterialTheme(
             colorScheme = scheme,
             typography = TfTypography,
-            shapes = Shapes(
-                extraSmall = RoundedCornerShape(r * 0.25f), small = RoundedCornerShape(r * 0.5f),
-                medium = RoundedCornerShape(r * 0.75f), large = RoundedCornerShape(r), extraLarge = RoundedCornerShape(r * 1.4f),
-            ),
+            shapes = remember(r) {
+                Shapes(
+                    extraSmall = RoundedCornerShape(r * 0.25f), small = RoundedCornerShape(r * 0.5f),
+                    medium = RoundedCornerShape(r * 0.75f), large = RoundedCornerShape(r), extraLarge = RoundedCornerShape(r * 1.4f),
+                )
+            },
             content = content,
         )
     }

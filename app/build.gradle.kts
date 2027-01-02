@@ -12,19 +12,32 @@ android {
         applicationId = "com.timeflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        // Растёт с каждой сборкой (минуты с 1970 года), поэтому новый APK ставится поверх старого
+        versionCode = (System.currentTimeMillis() / 60_000L).toInt()
+        versionName = "1.2"
+    }
+
+    // Один и тот же ключ на любом компьютере и в GitHub Actions — иначе Android не даёт обновить приложение
+    signingConfigs {
+        create("shared") {
+            storeFile = file("timeflow.keystore")
+            storePassword = "timeflow"
+            keyAlias = "timeflow"
+            keyPassword = "timeflow"
+        }
     }
 
     buildTypes {
         // APK из GitHub Actions: без отладки и с R8 — заметно быстрее и меньше
         debug {
+            signingConfig = signingConfigs.getByName("shared")
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         release {
+            signingConfig = signingConfigs.getByName("shared")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

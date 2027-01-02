@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,6 +37,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -156,6 +160,38 @@ fun TimeChart(
     }
 }
 
+/** Углы сегментов: даже самые маленькие получают место, чтобы их было видно. */
+private fun donutSweeps(values: List<Float>, minDeg: Float): FloatArray {
+    val out = FloatArray(values.size)
+    val small = BooleanArray(values.size)
+    while (true) {
+        val free = 360f - small.count { it } * minDeg
+        val rest = values.indices.filter { !small[it] }.sumOf { values[it].toDouble() }.toFloat().coerceAtLeast(0.0001f)
+        var changed = false
+        for (i in values.indices) {
+            out[i] = if (small[i]) minDeg else values[i] / rest * free
+            if (!small[i] && out[i] < minDeg) { small[i] = true; changed = true }
+        }
+        if (!changed) return out
+    }
+}
+
+/**
+ * Цвета долей: соседние всегда отличаются по яркости, даже в сером стиле,
+ * где primary, secondary и tertiary одинаковые. Последний цвет — «Другие».
+ */
+fun donutColors(cs: ColorScheme): List<Color> {
+    val bg = cs.surfaceContainer
+    return listOf(
+        cs.primary,
+        lerp(cs.tertiary, bg, 0.46f),
+        lerp(cs.secondary, bg, 0.16f),
+        lerp(cs.tertiary, bg, 0.64f),
+        lerp(cs.primary, bg, 0.32f),
+        lerp(cs.onSurfaceVariant, bg, 0.76f),
+    )
+}
+
 /** Кольцевая диаграмма распределения. */
 @Composable
 fun DonutChart(
@@ -173,16 +209,34 @@ fun DonutChart(
     Box(modifier.size(chartSize), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(chartSize)) {
             val sw = stroke.toPx()
-            val d = size.minDimension - sw
-            val tl = Offset((size.width - d) / 2, (size.height - d) / 2)
-            val total = parts.sumOf { it.first.toDouble() }.toFloat().coerceAtLeast(0.0001f)
-            val gap = if (parts.size > 1) 9f else 0f
-            var start = -90f
-            parts.forEach { (v, c) ->
-                val sweep = v / total * 360f
-                val s = max(sweep - gap, 0.5f) * prog.value
-                drawArc(c, start + gap / 2, s, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
-                start += sweep
+            val r = (size.minDimension - sw) / 2
+            val mid = Offset(size.width / 2, size.height / 2)
+            val corner = Offset(mid.x - r, mid.y - r)
+            val box = Size(r * 2, r * 2)
+            if (parts.size == 1) {
+                drawArc(parts[0].second, -90f, 360f * prog.value, false, corner, box, style = Stroke(sw))
+                return@Canvas
+            }
+            // Цельное кольцо: цвет сразу сменяется следующим, без зазоров и переходов
+            val sweeps = donutSweeps(parts.map { it.first }, 8f)
+            val half = sweeps[0] / 2 // шов градиента прячем в середину первой доли
+            val stops = ArrayList<Pair<Float, Color>>()
+            stops.add(0f to parts[0].second)
+            var edge = half
+            for (i in parts.indices) {
+                val next = (i + 1) % parts.size
+                val blend = 0.15f // чёткая граница (≈1 пиксель, без лесенки)
+                stops.add((edge - blend) / 360f to parts[i].second)
+                stops.add((edge + blend) / 360f to parts[next].second)
+                if (next != 0) edge += sweeps[next]
+            }
+            stops.add(1f to parts[0].second)
+            val brush = Brush.sweepGradient(*stops.toTypedArray(), center = mid)
+            rotate(-90f + half, mid) {
+                drawArc(
+                    brush, -half, 360f * prog.value, false, corner, box,
+                    style = Stroke(sw, cap = if (prog.value < 1f) StrokeCap.Round else StrokeCap.Butt),
+                )
             }
         }
         center()
@@ -202,7 +256,7 @@ fun WavyRing(
 ) {
     val phase = rememberLoop(5000)
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(1300, easing = FastOutSlowInEasing), label = "ring")
-    Canvas(modifier) {
+    Canvas(modifier.graphicsLayer()) {
         val sw = strokeWidth.toPx()
         val a = amp.toPx()
         val r0 = size.minDimension / 2 - sw / 2 - a
@@ -241,7 +295,7 @@ fun WavyProgress(
 ) {
     val phase: State<Float> = if (animated) rememberLoop(2400) else remember { mutableFloatStateOf(0f) }
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "wp")
-    Canvas(modifier) {
+    Canvas(if (animated) modifier.graphicsLayer() else modifier) {
         val sw = stroke.toPx()
         val a = amp.toPx()
         val wl = wavelength.toPx()
