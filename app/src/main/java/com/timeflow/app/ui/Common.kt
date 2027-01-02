@@ -1,5 +1,9 @@
 package com.timeflow.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.timeflow.app.Ticker
 import com.timeflow.app.Alerts
 import androidx.activity.result.contract.ActivityResultContracts
@@ -198,6 +202,15 @@ fun TwoPane(left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnS
 }
 
 // ---------------------------------------------------------------- карточки и кнопки
+/** Пружинящее уменьшение при нажатии. */
+@Composable
+fun Modifier.bounce(source: MutableInteractionSource): Modifier {
+    val st = LocalTf.current
+    val pressed by source.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed && st.animations) 0.95f else 1f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "bounce")
+    return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+}
+
 @Composable
 fun TfCard(
     modifier: Modifier = Modifier,
@@ -211,16 +224,18 @@ fun TfCard(
     val color = (container ?: st.cardColor).copy(alpha = st.cardAlpha)
     val contentColor = if (container == null) st.onCard else contentColorFor(container)
     val sh = shape ?: st.cardShape
+    val source = remember { MutableInteractionSource() }
+    val inner = (if (st.animations) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 400f)) else Modifier).padding(padding)
     val body: @Composable () -> Unit = {
         if (container == null && st.settings.cardColor != 0) {
             MaterialTheme(
                 colorScheme = MaterialTheme.colorScheme.copy(onSurface = st.onCard, onSurfaceVariant = st.onCard.copy(alpha = 0.75f)),
                 typography = MaterialTheme.typography, shapes = MaterialTheme.shapes,
-            ) { Column(Modifier.padding(padding), content = content) }
-        } else Column(Modifier.padding(padding), content = content)
+            ) { Column(inner, content = content) }
+        } else Column(inner, content = content)
     }
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier, shape = sh, color = color, contentColor = contentColor, content = body)
+        Surface(onClick = onClick, modifier = modifier.bounce(source), interactionSource = source, shape = sh, color = color, contentColor = contentColor, content = body)
     } else {
         Surface(modifier = modifier, shape = sh, color = color, contentColor = contentColor, content = body)
     }
@@ -237,12 +252,13 @@ fun TfButton(
     icon: ImageVector? = null, tonal: Boolean = false, enabled: Boolean = true,
 ) {
     val st = LocalTf.current
+    val source = remember { MutableInteractionSource() }
     val content: @Composable RowScope.() -> Unit = {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
         Text(text, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-    if (tonal) FilledTonalButton(onClick = onClick, modifier = modifier, enabled = enabled, shape = st.buttonShape, content = content)
-    else Button(onClick = onClick, modifier = modifier, enabled = enabled, shape = st.buttonShape, content = content)
+    if (tonal) FilledTonalButton(onClick = onClick, modifier = modifier.bounce(source), interactionSource = source, enabled = enabled, shape = st.buttonShape, content = content)
+    else Button(onClick = onClick, modifier = modifier.bounce(source), interactionSource = source, enabled = enabled, shape = st.buttonShape, content = content)
 }
 
 /** Сегментированный переключатель со скользящим индикатором. */
@@ -303,7 +319,13 @@ fun IconBadge(
 // ---------------------------------------------------------------- текст
 @Composable
 fun BigDuration(ms: Long, big: TextUnit = 40.sp, small: TextUnit = 18.sp, color: Color = Color.Unspecified) {
-    val m = (ms / 60_000L).toInt()
+    val animate = LocalTf.current.animations
+    val target = (ms / 60_000L).toInt()
+    val count = remember { Animatable(if (animate) 0f else target.toFloat()) }
+    LaunchedEffect(target, animate) {
+        if (animate) count.animateTo(target.toFloat(), tween(900, easing = FastOutSlowInEasing)) else count.snapTo(target.toFloat())
+    }
+    val m = count.value.roundToInt()
     val h = m / 60
     val mm = m % 60
     Text(
@@ -462,8 +484,9 @@ fun ColorSwatchRow(colors: List<Int>, selected: Int, withAuto: Boolean, enabled:
 fun ShapeTile(label: String, selected: Boolean, onClick: () -> Unit, sample: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (selected) cs.primaryContainer else cs.surfaceContainerHighest, tween(250), label = "tile")
+    val zoom = animateFloatAsState(if (selected) 1.06f else 1f, spring(dampingRatio = 0.4f, stiffness = 450f), label = "zoom")
     Column(
-        Modifier.clip(RoundedCornerShape(18.dp)).background(bg)
+        Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }.clip(RoundedCornerShape(18.dp)).background(bg)
             .then(if (selected) Modifier.border(2.dp, cs.primary, RoundedCornerShape(18.dp)) else Modifier)
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

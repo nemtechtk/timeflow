@@ -141,16 +141,20 @@ object WidgetRenderer {
     private fun shapePath(style: CardShapeStyle, w: Float, h: Float, r: Float): Path {
         val p = Path()
         when (style) {
-            CardShapeStyle.SQUIRCLE -> squircle(p, 0f, 0f, w, h, ShapeSpec.squircleExp(r))
-            CardShapeStyle.CUT -> {
-                val k = r * 0.8f
-                p.moveTo(k, 0f); p.lineTo(w - k, 0f); p.lineTo(w, k); p.lineTo(w, h - k)
-                p.lineTo(w - k, h); p.lineTo(k, h); p.lineTo(0f, h - k); p.lineTo(0f, k); p.close()
+            CardShapeStyle.SQUIRCLE -> {
+                val k = minOf(minOf(r, ShapeSpec.MAX_CORNER) * 1.35f, w / 2f, h / 2f)
+                val c = k * 0.08f
+                p.moveTo(k, 0f); p.lineTo(w - k, 0f)
+                p.cubicTo(w - c, 0f, w, c, w, k); p.lineTo(w, h - k)
+                p.cubicTo(w, h - c, w - c, h, w - k, h); p.lineTo(k, h)
+                p.cubicTo(c, h, 0f, h - c, 0f, h - k); p.lineTo(0f, k)
+                p.cubicTo(0f, c, c, 0f, k, 0f)
+                p.close()
             }
             else -> {
                 val m = ShapeSpec.corners(style)!!
                 p.addRoundRect(RectF(0f, 0f, w, h), floatArrayOf(
-                    r * m[0], r * m[0], r * m[1], r * m[1], r * m[2], r * m[2], r * m[3], r * m[3]
+                    minOf(r * m[0], ShapeSpec.MAX_CORNER), minOf(r * m[0], ShapeSpec.MAX_CORNER), minOf(r * m[1], ShapeSpec.MAX_CORNER), minOf(r * m[1], ShapeSpec.MAX_CORNER), minOf(r * m[2], ShapeSpec.MAX_CORNER), minOf(r * m[2], ShapeSpec.MAX_CORNER), minOf(r * m[3], ShapeSpec.MAX_CORNER), minOf(r * m[3], ShapeSpec.MAX_CORNER)
                 ), Path.Direction.CW)
             }
         }

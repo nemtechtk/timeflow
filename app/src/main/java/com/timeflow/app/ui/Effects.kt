@@ -47,6 +47,8 @@ private class Star(val x: Float, val y: Float, val r: Float, val phase: Float, v
 private class Fig(val x: Float, val y: Float, val r: Float, val n: Int, val rot: Float, val dir: Int, val filled: Boolean)
 private class Bubble(val x: Float, val off: Float, val r: Float, val k: Int, val phase: Float)
 
+private class Mote(val x: Float, val y: Float, val s: Float, val k: Int, val phase: Float)
+
 private fun polyPath(cx: Float, cy: Float, r: Float, n: Int): Path {
     val p = Path()
     for (i in 0 until n) {
@@ -79,6 +81,10 @@ fun BackgroundEffect(effect: BgEffect, modifier: Modifier = Modifier) {
     val bubbles = remember {
         val r = Random(5)
         List(16) { Bubble(r.nextFloat(), r.nextFloat(), 8f + r.nextFloat() * 34f, 1 + r.nextInt(2), r.nextFloat() * 6.28f) }
+    }
+    val motes = remember {
+        val r = Random(23)
+        List(120) { Mote(r.nextFloat(), r.nextFloat(), r.nextFloat(), r.nextInt(4), r.nextFloat() * 6.28f) }
     }
     // Свой слой: каждый кадр перерисовывается только фон, а не весь экран
     Canvas(modifier.graphicsLayer()) {
@@ -152,6 +158,68 @@ fun BackgroundEffect(effect: BgEffect, modifier: Modifier = Modifier) {
                 val x = b.x * w + 18.dp.toPx() * sin(prog * tau * 1.5f + b.phase)
                 drawCircle(c2.copy(alpha = 0.10f), r, Offset(x, y))
                 drawCircle(c2.copy(alpha = 0.28f), r, Offset(x, y), style = Stroke(1.5.dp.toPx()))
+            }
+            BgEffect.AURORA -> for (k in 0..2) {
+                val path = Path()
+                fun wy(x: Float) = h * (0.14f + 0.2f * k) +
+                    h * 0.06f * sin(x / w * tau * (1f + k * 0.4f) + time * tau * (k + 2)) +
+                    h * 0.03f * sin(x / w * tau * 2.6f - time * tau * 3)
+                path.moveTo(0f, wy(0f))
+                var x = 0f
+                while (x < w) { x = min(x + 12f, w); path.lineTo(x, wy(x)) }
+                drawPath(path, cols[k].copy(alpha = 0.07f), style = Stroke(110.dp.toPx()))
+                drawPath(path, cols[k].copy(alpha = 0.10f), style = Stroke(52.dp.toPx()))
+                drawPath(path, cols[k].copy(alpha = 0.16f), style = Stroke(12.dp.toPx()))
+            }
+            BgEffect.SNOW -> motes.forEach { m ->
+                val prog = (time * (3 + m.k) + m.y) % 1f
+                val x = m.x * w + 20.dp.toPx() * sin(prog * tau * 2 + m.phase)
+                drawCircle(c1.copy(alpha = 0.18f + 0.35f * m.s), (1.5f + 3f * m.s).dp.toPx(), Offset(x, prog * (h + 20f) - 10f))
+            }
+            BgEffect.RAIN -> motes.forEach { m ->
+                val prog = (time * (28 + m.k * 5) + m.y) % 1f
+                val len = (12f + 18f * m.s).dp.toPx()
+                val y = prog * (h + len * 2) - len
+                val x = m.x * w
+                drawLine(c1.copy(alpha = 0.12f + 0.22f * m.s), Offset(x, y), Offset(x - len * 0.18f, y + len), strokeWidth = 1.5.dp.toPx())
+            }
+            BgEffect.FIREFLIES -> motes.take(34).forEach { m ->
+                val a = time * tau * (1 + m.k) + m.phase
+                val pos = Offset(m.x * w + 34.dp.toPx() * sin(a), m.y * h + 26.dp.toPx() * cos(a * 2))
+                val glow = 0.5f + 0.5f * sin(time * tau * (8 + m.k * 3) + m.phase)
+                drawCircle(c2.copy(alpha = 0.12f * glow), (10f + 8f * m.s).dp.toPx(), pos)
+                drawCircle(c2.copy(alpha = 0.25f + 0.6f * glow), (1.5f + 2f * m.s).dp.toPx(), pos)
+            }
+            BgEffect.ORBITS -> {
+                val center = Offset(w * 0.5f, h * 0.42f)
+                for (i in 0 until 6) {
+                    val r = (50f + i * 48f).dp.toPx()
+                    drawCircle(c1.copy(alpha = 0.10f), r, center, style = Stroke(1.dp.toPx()))
+                    val a = time * tau * (if (i % 2 == 0) 6 - i else i - 7) + i * 1.3f
+                    for (t2 in 0..5) {
+                        val at = a - t2 * 0.07f * (if (i % 2 == 0) 1f else -1f)
+                        drawCircle(cols[i % 3].copy(alpha = 0.55f - t2 * 0.085f), (7f - t2).dp.toPx(),
+                            Offset(center.x + r * cos(at), center.y + r * sin(at)))
+                    }
+                }
+            }
+            BgEffect.METEORS -> {
+                motes.take(60).forEach { m ->
+                    val tw = 0.5f + 0.5f * sin(time * tau * (4 + m.k) + m.phase)
+                    drawCircle(c3.copy(alpha = 0.12f + 0.3f * tw), (0.8f + 1.2f * m.s).dp.toPx(), Offset(m.x * w, m.y * h))
+                }
+                motes.takeLast(9).forEach { m ->
+                    val prog = (time * (7 + m.k) + m.s) % 1f
+                    if (prog < 0.3f) {
+                        val q = prog / 0.3f
+                        val head = Offset(m.x * w * 1.4f - q * w * 0.5f, m.y * h * 0.6f + q * w * 0.5f)
+                        val tail = Offset(head.x + 70.dp.toPx(), head.y - 70.dp.toPx())
+                        val fade = sin(q * PI.toFloat())
+                        drawLine(Brush.linearGradient(listOf(c1.copy(alpha = 0.7f * fade), Color.Transparent), head, tail),
+                            head, tail, strokeWidth = 2.5.dp.toPx())
+                        drawCircle(c1.copy(alpha = fade), 2.5.dp.toPx(), head)
+                    }
+                }
             }
             BgEffect.NONE -> Unit
         }

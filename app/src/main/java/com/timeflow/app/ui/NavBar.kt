@@ -1,5 +1,9 @@
 package com.timeflow.app.ui
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -36,12 +40,14 @@ fun TfNavBar(items: List<Pair<String, ImageVector>>, selected: Int, onSelect: (I
                 items.forEachIndexed { i, (title, icon) ->
                     val active = i == selected
                     val bg by animateColorAsState(if (active) cs.primaryContainer else Color.Transparent, label = "nav")
+                    val zoom = animateFloatAsState(if (active) 1.18f else 1f, spring(dampingRatio = 0.4f, stiffness = 450f), label = "navZoom")
+                    val pill by animateDpAsState(if (active) 56.dp else 40.dp, spring(dampingRatio = 0.55f, stiffness = 400f), label = "navPill")
                     Column(
                         Modifier.weight(1f).selectable(selected = active, role = Role.Tab) { onSelect(i) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.size(52.dp, 32.dp).clip(st.buttonShape).background(bg), contentAlignment = Alignment.Center) {
-                            Icon(icon, null, tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant)
+                        Box(Modifier.size(pill, 32.dp).clip(st.buttonShape).background(bg), contentAlignment = Alignment.Center) {
+                            Icon(icon, null, Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }, tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant)
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(title, style = style.copy(fontSize = size), maxLines = 1, softWrap = false,

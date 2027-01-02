@@ -1,7 +1,6 @@
 package com.timeflow.app.ui
 
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -94,16 +93,33 @@ object ShapeSpec {
         CardShapeStyle.LEAF -> floatArrayOf(2f, 0.2f, 2f, 0.2f)
         else -> null
     }
-    fun squircleExp(radius: Float): Float = 6f - radius / 48f * 3.5f
+    /** Предел радиуса угла карточки (dp): при большем радиусе угол срезает текст. */
+    const val MAX_CORNER = 42f
 }
 
-fun cardShapeOf(style: CardShapeStyle, r: Dp): Shape = when (style) {
-    CardShapeStyle.SQUIRCLE -> SquircleShape(ShapeSpec.squircleExp(r.value))
-    CardShapeStyle.CUT -> CutCornerShape(r * 0.8f)
-    else -> {
-        val c = ShapeSpec.corners(style)!!
-        RoundedCornerShape(topStart = r * c[0], topEnd = r * c[1], bottomEnd = r * c[2], bottomStart = r * c[3])
+/** Плавные «squircle»-углы: скругляются только углы, а не вся карточка. */
+data class SmoothCornerShape(private val radius: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val w = size.width
+        val h = size.height
+        val k = minOf(with(density) { radius.toPx() } * 1.35f, w / 2f, h / 2f)
+        val c = k * 0.08f
+        val p = Path()
+        p.moveTo(k, 0f); p.lineTo(w - k, 0f)
+        p.cubicTo(w - c, 0f, w, c, w, k); p.lineTo(w, h - k)
+        p.cubicTo(w, h - c, w - c, h, w - k, h); p.lineTo(k, h)
+        p.cubicTo(c, h, 0f, h - c, 0f, h - k); p.lineTo(0f, k)
+        p.cubicTo(0f, c, c, 0f, k, 0f)
+        p.close()
+        return Outline.Generic(p)
     }
+}
+
+fun cardShapeOf(style: CardShapeStyle, r: Dp): Shape {
+    val c = ShapeSpec.corners(style)
+        ?: return SmoothCornerShape(minOf(r.value, ShapeSpec.MAX_CORNER).dp)
+    fun corner(m: Float) = minOf(r.value * m, ShapeSpec.MAX_CORNER).dp
+    return RoundedCornerShape(topStart = corner(c[0]), topEnd = corner(c[1]), bottomEnd = corner(c[2]), bottomStart = corner(c[3]))
 }
 
 fun iconShapeOf(style: IconShapeStyle): Shape = when (style) {
@@ -115,7 +131,6 @@ fun iconShapeOf(style: IconShapeStyle): Shape = when (style) {
 fun buttonShapeOf(style: ButtonShapeStyle): Shape = when (style) {
     ButtonShapeStyle.PILL -> RoundedCornerShape(percent = 50)
     ButtonShapeStyle.ROUNDED -> RoundedCornerShape(16.dp)
-    ButtonShapeStyle.CUT -> CutCornerShape(12.dp)
     ButtonShapeStyle.SQUARE -> RoundedCornerShape(6.dp)
 }
 

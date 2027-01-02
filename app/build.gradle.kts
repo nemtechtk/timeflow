@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // Растёт с каждой сборкой (минуты с 1970 года), поэтому новый APK ставится поверх старого
         versionCode = (System.currentTimeMillis() / 60_000L).toInt()
-        versionName = "1.2"
+        versionName = "1.3"
     }
 
     // Один и тот же ключ на любом компьютере и в GitHub Actions — иначе Android не даёт обновить приложение

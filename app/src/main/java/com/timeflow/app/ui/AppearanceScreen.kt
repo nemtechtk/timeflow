@@ -1,5 +1,16 @@
 package com.timeflow.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableStateOf
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -7,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -118,8 +128,10 @@ private fun ColumnScope.Controls(store: SettingsStore) {
     val st = LocalTf.current
     val cs = MaterialTheme.colorScheme
     val s = st.settings
-    val api31 = Build.VERSION.SDK_INT >= 31
-    val dyn = s.dynamicColor && api31
+    val canDyn = Build.VERSION.SDK_INT >= 27
+    val dyn = s.dynamicColor && canDyn
+    val ctx = LocalContext.current
+    val wall = if (dyn) wallpaperSeed(ctx) else null
     fun upd(f: (AppSettings) -> AppSettings) = store.update(f)
     var page by rememberSaveable { mutableIntStateOf(0) }
 
@@ -129,84 +141,105 @@ private fun ColumnScope.Controls(store: SettingsStore) {
         }
     }
 
-    if (page == 0) Section("Тема") {
-        if (s.backgroundColor != 0) Text("Выбран свой цвет фона: светлая или тёмная тема подбирается по нему.",
-            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        SegmentedPills(ThemeMode.entries.map { it.title }, s.themeMode.ordinal) { i -> upd { it.copy(themeMode = ThemeMode.entries[i]) } }
-        Spacer(Modifier.height(8.dp))
-        SwitchRow("Динамические цвета", if (api31) "Палитра из обоев (Material You)" else "Доступно на Android 12 и новее",
-            s.dynamicColor && api31, api31) { v ->
-            // свой цвет фона и карточек перекрывал бы обои — сбрасываем его
-            upd { if (v) it.copy(dynamicColor = true, backgroundColor = 0, cardColor = 0) else it.copy(dynamicColor = false) }
-        }
-        SwitchRow("AMOLED-чёрный", "Для тёмной темы", s.amoled) { v -> upd { it.copy(amoled = v) } }
-    }
-
-    if (page == 1) Section("Цвет и палитра") {
-        if (dyn) Text("Включены динамические цвета — выключите их, чтобы выбрать свой цвет.",
-            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        ColorSwatchRow(SeedColors, s.seedColor, withAuto = false, enabled = !dyn) { c -> upd { it.copy(seedColor = c) } }
-        Text("Кнопка «+» — любой свой цвет или HEX-код.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        Spacer(Modifier.height(8.dp))
-        Text("Стиль палитры", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PaletteKind.entries.forEach { p ->
-                FilterChip(s.palette == p, { upd { it.copy(palette = p) } }, { Text(p.title) }, enabled = !dyn, shape = st.buttonShape)
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            if (!st.animations) EnterTransition.None togetherWith ExitTransition.None
+            else {
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(spring(0.8f, 380f)) { it / 4 * dir } + fadeIn(tween(280)) + scaleIn(tween(280), initialScale = 0.96f)) togetherWith
+                    (slideOutHorizontally(tween(200)) { -it / 4 * dir } + fadeOut(tween(160)))
             }
-        }
-    }
-
-    if (page == 2) Section("Фон и карточки") {
-        Text("Цвет фона", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-        ColorSwatchRow(BgColors, s.backgroundColor, withAuto = true) { c -> upd { it.copy(backgroundColor = c) } }
-        Spacer(Modifier.height(6.dp))
-        Text("Цвет карточек", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-        ColorSwatchRow(CardColors, s.cardColor, withAuto = true) { c -> upd { it.copy(cardColor = c) } }
-        Spacer(Modifier.height(6.dp))
-        LabeledSlider("Прозрачность карточек", s.cardAlpha, 0.2f..1f, "${(s.cardAlpha * 100).roundToInt()}%") { v -> upd { it.copy(cardAlpha = v) } }
-    }
-
-    if (page == 2) Section("Фоновые эффекты") {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BgEffect.entries.forEach { e ->
-                FilterChip(s.effect == e, { upd { it.copy(effect = e) } }, { Text(e.title) }, shape = st.buttonShape)
+        },
+        label = "section",
+    ) { p ->
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (p == 0) Section("Тема") {
+            if (s.backgroundColor != 0) Text("Выбран свой цвет фона: светлая или тёмная тема подбирается по нему.",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            SegmentedPills(ThemeMode.entries.map { it.title }, s.themeMode.ordinal) { i -> upd { it.copy(themeMode = ThemeMode.entries[i]) } }
+            Spacer(Modifier.height(8.dp))
+            SwitchRow("Динамические цвета", if (canDyn) "Палитра из обоев (Material You)" else "Доступно на Android 8.1 и новее",
+                dyn, canDyn) { v ->
+                // свой цвет фона и карточек перекрывал бы обои — сбрасываем его
+                upd { if (v) it.copy(dynamicColor = true, backgroundColor = 0, cardColor = 0) else it.copy(dynamicColor = false) }
             }
+            SwitchRow("AMOLED-чёрный", "Для тёмной темы", s.amoled) { v -> upd { it.copy(amoled = v) } }
         }
-    }
 
-    if (page == 3) Section("Формы") {
-        Text("Карточки", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardShapeStyle.entries.forEach { c ->
-                ShapeTile(c.title, s.cardShape == c, { upd { it.copy(cardShape = c) } }) {
-                    Box(Modifier.size(64.dp, 44.dp).clip(cardShapeOf(c, st.radius.coerceAtMost(26.dp))).background(cs.primary))
+        if (p == 1) Section("Цвет и палитра") {
+            if (dyn) Text("Включены динамические цвета — выключите их, чтобы выбрать свой цвет.",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            if (dyn) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (wall != null) Box(Modifier.size(28.dp).clip(st.iconShape).background(Color(wall)))
+                Spacer(Modifier.width(8.dp))
+                Text(if (wall != null) "Цвет, взятый с обоев" else "Телефон не отдаёт цвета обоев (часто так с живыми обоями)",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            ColorSwatchRow(SeedColors, s.seedColor, withAuto = false, enabled = !dyn) { c -> upd { it.copy(seedColor = c) } }
+            Text("Кнопка «+» — любой свой цвет или HEX-код.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Text("Стиль палитры", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PaletteKind.entries.forEach { p ->
+                    FilterChip(s.palette == p, { upd { it.copy(palette = p) } }, { Text(p.title) }, shape = st.buttonShape)
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("Иконки и аватары", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconShapeStyle.entries.forEach { c ->
-                ShapeTile(c.title, s.iconShape == c, { upd { it.copy(iconShape = c) } }) {
-                    Box(Modifier.size(46.dp).clip(iconShapeOf(c)).background(cs.tertiary))
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text("Кнопки", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ButtonShapeStyle.entries.forEach { c ->
-                ShapeTile(c.title, s.buttonShape == c, { upd { it.copy(buttonShape = c) } }) {
-                    Box(Modifier.size(64.dp, 32.dp).clip(buttonShapeOf(c)).background(cs.secondary))
-                }
-            }
-        }
-    }
 
-    if (page == 4) Section("Скругления и анимации") {
-        LabeledSlider("Радиус скругления", s.cornerRadius, 0f..48f, "${s.cornerRadius.roundToInt()} dp") { v -> upd { it.copy(cornerRadius = v) } }
-        SwitchRow("Анимации", "Переходы, волны и фоновые эффекты", s.animations) { v -> upd { it.copy(animations = v) } }
-        LabeledSlider("Скорость анимаций", s.animSpeed, 0.5f..2f, "×${"%.1f".format(s.animSpeed)}", enabled = s.animations) { v -> upd { it.copy(animSpeed = v) } }
+        if (p == 2) Section("Фон и карточки") {
+            Text("Цвет фона", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            ColorSwatchRow(BgColors, s.backgroundColor, withAuto = true) { c -> upd { it.copy(backgroundColor = c) } }
+            Spacer(Modifier.height(6.dp))
+            Text("Цвет карточек", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            ColorSwatchRow(CardColors, s.cardColor, withAuto = true) { c -> upd { it.copy(cardColor = c) } }
+            Spacer(Modifier.height(6.dp))
+            LabeledSlider("Прозрачность карточек", s.cardAlpha, 0.2f..1f, "${(s.cardAlpha * 100).roundToInt()}%") { v -> upd { it.copy(cardAlpha = v) } }
+        }
+
+        if (p == 2) Section("Фоновые эффекты") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BgEffect.entries.forEach { e ->
+                    FilterChip(s.effect == e, { upd { it.copy(effect = e) } }, { Text(e.title) }, shape = st.buttonShape)
+                }
+            }
+        }
+
+        if (p == 3) Section("Формы") {
+            Text("Карточки", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CardShapeStyle.entries.forEach { c ->
+                    ShapeTile(c.title, s.cardShape == c, { upd { it.copy(cardShape = c) } }) {
+                        Box(Modifier.size(64.dp, 44.dp).clip(cardShapeOf(c, st.radius.coerceAtMost(26.dp))).background(cs.primary))
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Иконки и аватары", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconShapeStyle.entries.forEach { c ->
+                    ShapeTile(c.title, s.iconShape == c, { upd { it.copy(iconShape = c) } }) {
+                        Box(Modifier.size(46.dp).clip(iconShapeOf(c)).background(cs.tertiary))
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Кнопки", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ButtonShapeStyle.entries.forEach { c ->
+                    ShapeTile(c.title, s.buttonShape == c, { upd { it.copy(buttonShape = c) } }) {
+                        Box(Modifier.size(64.dp, 32.dp).clip(buttonShapeOf(c)).background(cs.secondary))
+                    }
+                }
+            }
+        }
+
+        if (p == 4) Section("Скругления и анимации") {
+            LabeledSlider("Радиус скругления", s.cornerRadius, 0f..48f, "${s.cornerRadius.roundToInt()} dp") { v -> upd { it.copy(cornerRadius = v) } }
+            SwitchRow("Анимации", "Переходы, волны и фоновые эффекты", s.animations) { v -> upd { it.copy(animations = v) } }
+            LabeledSlider("Скорость анимаций", s.animSpeed, 0.5f..2f, "×${"%.1f".format(s.animSpeed)}", enabled = s.animations) { v -> upd { it.copy(animSpeed = v) } }
+        }
+        }
     }
 
     var confirmReset by remember { mutableStateOf(false) }

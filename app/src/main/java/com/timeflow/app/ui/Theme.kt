@@ -1,11 +1,13 @@
 package com.timeflow.app.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -55,29 +57,28 @@ val LocalTf = compositionLocalOf<TfStyle> { error("TfStyle не предоста
 
 fun contrastOn(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1C1B1F) else Color(0xFFE6E1E5)
 
-/** Цвет обоев, если системная палитра с ними явно не совпадает; иначе null. */
-@RequiresApi(31)
-private fun wallpaperSeedIfIgnored(ctx: Context): Int? {
+/** Главный цвет обоев (ARGB) или null, если телефон его не отдаёт. */
+fun wallpaperSeed(ctx: Context): Int? {
+    if (Build.VERSION.SDK_INT < 27) return null
     return runCatching {
-        val wc = WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) ?: return@runCatching null
-        fun hsv(c: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }
-        val colorful = listOfNotNull(wc.primaryColor, wc.secondaryColor, wc.tertiaryColor)
-            .map { it.toArgb() }.filter { val h = hsv(it); h[1] > 0.25f && h[2] > 0.25f }
-        val system = hsv(ctx.getColor(android.R.color.system_accent1_500))
-        if (colorful.isEmpty() || system[1] < 0.15f) return@runCatching null
-        val matches = colorful.any { val d = kotlin.math.abs(hsv(it)[0] - system[0]); minOf(d, 360f - d) <= 60f }
-        if (matches) null else colorful.first()
+        val wc = WallpaperManager.getInstance(ctx.applicationContext)
+            .getWallpaperColors(WallpaperManager.FLAG_SYSTEM) ?: return@runCatching null
+        val all = listOfNotNull(wc.primaryColor, wc.secondaryColor, wc.tertiaryColor).map { it.toArgb() }
+        all.firstOrNull { saturation(it) >= 0.15f } ?: all.firstOrNull()
     }.getOrNull()
 }
 
+private fun saturation(c: Int): Float = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }[1]
+
 /** Единая сборка цветовой схемы — используется и приложением, и виджетами. */
 fun buildScheme(ctx: Context, s: AppSettings, dark: Boolean): ColorScheme {
-    var cs = if (s.dynamicColor && Build.VERSION.SDK_INT >= 31) {
-        // Некоторые прошивки не перекрашивают системную палитру под обои — тогда берём цвет обоев сами
-        val own = wallpaperSeedIfIgnored(ctx)
-        if (own != null) schemeFromSeed(own, dark, PaletteKind.TONAL_SPOT)
-        else if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-    } else schemeFromSeed(s.seedColor, dark, s.palette)
+    // Динамический цвет строим сами из обоев: многие прошивки не обновляют системную палитру
+    val wall = if (s.dynamicColor) wallpaperSeed(ctx) else null
+    var cs = when {
+        wall != null -> schemeFromSeed(wall, dark, if (saturation(wall) < 0.08f) PaletteKind.NEUTRAL else s.palette)
+        s.dynamicColor && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        else -> schemeFromSeed(s.seedColor, dark, s.palette)
+    }
     if (dark && s.amoled) {
         cs = cs.copy(
             background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
@@ -153,7 +154,14 @@ fun TimeFlowTheme(s: AppSettings, content: @Composable () -> Unit) {
             WallpaperManager.OnColorsChangedListener { _, _ -> wallpaper++ }
                 .also { wm.addOnColorsChangedListener(it, Handler(Looper.getMainLooper())) }
         } else null
-        onDispose { if (Build.VERSION.SDK_INT >= 27 && listener != null) wm.removeOnColorsChangedListener(listener) }
+        // Не все прошивки присылают событие — перечитываем обои и при возврате в приложение
+        val owner = ctx as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) wallpaper++ }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose {
+            owner?.lifecycle?.removeObserver(observer)
+            if (Build.VERSION.SDK_INT >= 27 && listener != null) wm.removeOnColorsChangedListener(listener)
+        }
     }
     val target = remember(s.dynamicColor, s.seedColor, s.palette, s.amoled, s.backgroundColor, dark, wallpaper) {
         buildScheme(ctx, s, dark)

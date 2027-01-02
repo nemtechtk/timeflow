@@ -11,11 +11,12 @@ enum class ThemeMode(val title: String) { SYSTEM("Системная"), LIGHT("�
 
 enum class BgEffect(val title: String) {
     NONE("Без эффекта"), GRADIENT("Градиент"), WAVES("Волны"), STARS("Звёзды"),
-    DOTS("Точки"), SHAPES("Фигуры"), BUBBLES("Пузыри")
+    DOTS("Точки"), SHAPES("Фигуры"), BUBBLES("Пузыри"),
+    AURORA("Сияние"), SNOW("Снег"), RAIN("Дождь"), FIREFLIES("Светлячки"), ORBITS("Орбиты"), METEORS("Метеоры")
 }
 
 enum class CardShapeStyle(val title: String) {
-    ROUNDED("Скруглённая"), SQUIRCLE("Squircle"), ASYMMETRIC("Асимметричная"), LEAF("Листик"), CUT("Срезанная")
+    ROUNDED("Скруглённая"), SQUIRCLE("Squircle"), ASYMMETRIC("Асимметричная"), LEAF("Листик")
 }
 
 enum class IconShapeStyle(val title: String) {
@@ -23,7 +24,7 @@ enum class IconShapeStyle(val title: String) {
 }
 
 enum class ButtonShapeStyle(val title: String) {
-    PILL("Таблетка"), ROUNDED("Скруглённая"), CUT("Срезанная"), SQUARE("Квадратная")
+    PILL("Таблетка"), ROUNDED("Скруглённая"), SQUARE("Квадратная")
 }
 
 enum class PaletteKind(val title: String) {

@@ -101,7 +101,7 @@ fun AppsScreen(access: Boolean, tick: Int, pad: PaddingValues, requestSort: Int 
                 Text("Ничего не найдено", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = cs.onSurfaceVariant)
             }
             items(list, key = { it.pkg }) { app ->
-                TfCard(Modifier.fillMaxWidth(), onClick = { selected = app }, padding = 12.dp) {
+                TfCard(Modifier.fillMaxWidth().animateItem(), onClick = { selected = app }, padding = 12.dp) {
                     AppUsageRow(app, app.timeMs / maxTime)
                 }
             }
